@@ -1,0 +1,51 @@
+# Copyright (c) 2026 NodeGlobe Inc. All rights reserved.
+
+# Short, fixed prefix for containers, images and volumes, whatever the folder is called.
+name: wearable
+
+include:
+  - tools/compose.yaml
+
+services:
+  # Add any services your backend needs under its depends_on, so starting it starts them.
+  # For stage 2, add the transcriber there too; TRANSCRIBER.md shows how.
+  backend:
+    build:
+      context: ./backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: on-failure
+    networks:
+      - challenge
+      - default
+    environment:
+      INGEST_PORT: "${INGEST_PORT:-9000}"
+      API_PORT: "${API_PORT:-8000}"
+      TRANSCRIBER_URL: "http://transcriber:8100"
+      DATABASE_URL: "postgresql://${POSTGRES_USER:-backend}:${POSTGRES_PASSWORD:-backend}@postgres:5432/${POSTGRES_DB:-backend}"
+      LOG_LEVEL: "${LOG_LEVEL:-INFO}"
+    volumes:
+      - ./certs:/certs:ro
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:${API_PORT:-8000}"
+
+  # Our database. Only on the default network, so the emulator and validator cannot reach it.
+  postgres:
+    image: postgres:17.12-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+    environment:
+      POSTGRES_USER: "${POSTGRES_USER:-backend}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-backend}"
+      POSTGRES_DB: "${POSTGRES_DB:-backend}"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    networks:
+      - default
+
+volumes:
+  pgdata:
