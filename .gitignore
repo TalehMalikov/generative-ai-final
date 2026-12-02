@@ -1,0 +1,9 @@
+.env
+raw/*
+!raw/.gitkeep
+certs/ca-key.pem
+certs/ca.srl
+certs/server.csr
+certs/server.ext
+certs/.gen.*/
+.DS_Store

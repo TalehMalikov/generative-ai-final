@@ -83,7 +83,29 @@ own timestamp.
 
 **Certificates:** we create our own certificate authority (CA) and use it to sign a
 certificate for the name `backend`. We commit `certs/ca.pem`, `certs/server.pem` and
-`certs/server-key.pem`, but never the CA's private key. TLS 1.2 is the minimum.
+`certs/server-key.pem`, but never the CA's private key. TLS 1.2 is the minimum. A public CA
+(such as Let's Encrypt) cannot be used, because `backend` is a private name that exists only
+inside Docker; companies use a private CA for internal services in the same way.
+
+![Private CA](docs/diagrams/06-private-ca.png)
+
+| File | Like | Made from | Secret? | Goes to | Used |
+|---|---|---|---|---|---|
+| `ca-key.pem` | stamp machine | random numbers | yes | deleted | once, to stamp |
+| `ca.pem` | picture of the stamp | `ca-key.pem`'s public half, stamped by itself | no | validator | every connection, to check |
+| `server-key.pem` | fingerprint | random numbers | yes | backend | every connection, to prove |
+| `server.pem` | passport | `server-key.pem`'s public half + "backend", stamped by `ca-key.pem` | no | backend | every connection, shown |
+
+`scripts/gen-certs.sh` makes these in one go and deletes the CA's key at the end.
+
+- **Keys:** a private half is made from random numbers, and the public half is calculated
+  from it. You cannot work back from the public half to the private one.
+- **Stamp:** the document's fingerprint (SHA-256), signed with a private half.
+- **Check:** the matching public half turns the stamp back into the fingerprint. If it equals
+  the document's own fingerprint, the stamp is genuine.
+- **On every connection** the validator makes two checks: the stamp on `server.pem` is checked
+  with `ca.pem` (is the passport genuine?), and the backend signs fresh random data with
+  `server-key.pem`, checked with `server.pem` (is it the real owner?).
 
 ## 3. Inconsistencies in the stream
 
