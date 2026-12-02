@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from app.rules.frames import AUDIO, Frame, FrameParser, decode_sensor
+from app.rules.frames import AUDIO, Frame, FrameParser, HeaderCheck, decode_sensor
 from app.rules.repair import SeqUnwrapper, unwrap_seq
 from app.rules.report import (AudioRow, SensorRow, build_report, count_reboots, find_conversations,
                         find_gaps, heart_rate_stats, iso_time, temperature_stats, total_steps,
@@ -90,33 +90,35 @@ def test_time_format_matches_contract():
 
 def summarize_practice_day(device):
     """
-    Helper method for running the whole chain offline on a raw dump:
-    parse, unwrap, drop duplicates by identity, then build the report.
+    Helper method for running the whole chain offline on a raw dump, like the live backend:
+    parse, check corrupt headers, unwrap, drop duplicates by identity, then build the report.
 
     :param device: Device ID
     :return: The report for the practice day
     """
     data = (REPO / "raw" / f"device-{device}.bin").read_bytes()
-    parser, unwrapper, seen = FrameParser(), SeqUnwrapper(), set()
+    parser, headers, unwrapper, seen = FrameParser(), HeaderCheck(), SeqUnwrapper(), set()
     audio, sensors, duplicates, corrupt = defaultdict(list), defaultdict(list), Counter(), Counter()
 
-    for i in range(0, len(data), 64 * 1024):
-        for frame in parser.feed(data[i:i + 64 * 1024]):
-            date = utc_date(frame.timestamp_ms)
-            if not frame.crc_ok:
-                corrupt[date] += 1
-                continue
-            identity = unwrapper.unwrap(frame)
-            if identity in seen:
-                duplicates[date] += frame.type == AUDIO
-                continue
-            seen.add(identity)
-            if frame.type == AUDIO:
-                audio[date].append(AudioRow(frame.boot_id, identity[3], frame.timestamp_ms))
-            else:
-                reading = decode_sensor(frame)
-                sensors[date].append(SensorRow(frame.boot_id, identity[3], frame.timestamp_ms,
-                                               reading.heart_rate, reading.steps, reading.temperature_c))
+    frames = (frame for i in range(0, len(data), 64 * 1024)
+              for parsed in parser.feed(data[i:i + 64 * 1024])
+              for frame in headers.check(parsed))
+    for frame in frames:
+        date = utc_date(frame.timestamp_ms)
+        if not frame.crc_ok:
+            corrupt[date] += 1
+            continue
+        identity = unwrapper.unwrap(frame)
+        if identity in seen:
+            duplicates[date] += frame.type == AUDIO
+            continue
+        seen.add(identity)
+        if frame.type == AUDIO:
+            audio[date].append(AudioRow(frame.boot_id, identity[3], frame.timestamp_ms))
+        else:
+            reading = decode_sensor(frame)
+            sensors[date].append(SensorRow(frame.boot_id, identity[3], frame.timestamp_ms,
+                                           reading.heart_rate, reading.steps, reading.temperature_c))
 
     date = "2026-03-14"
     return build_report(device, date, audio[date], sensors[date], duplicates[date], corrupt[date])

@@ -59,6 +59,7 @@ validator's tolerances (`backend/tests/test_frames.py`, `backend/tests/test_repo
 |---|---|---|
 | Junk bytes | No valid header there | Skip to the next `5A A5` with a sensible header |
 | Corrupt frame | Header fine, CRC wrong | Drop it, count in `corrupt_dropped` |
+| Corrupt frame whose header was hit too | Its device or time does not match the valid frames on its connection | Drop it, not counted (the contract counts only intact headers) |
 | Frame cut off by a disconnect | Connection ends mid-frame | Drop it, not counted |
 | Resent frame | Identity already stored | Drop it, count in `duplicates_dropped` |
 | Out of order | Timestamps or seq go backwards | Sort by identity and timestamp |
@@ -72,7 +73,13 @@ validator's tolerances (`backend/tests/test_frames.py`, `backend/tests/test_repo
 
 - **A crash:** Docker restarts the backend. Phones reconnect and resend, and duplicates are
   dropped. Saved data is in Postgres; on startup the Scheduler rebuilds lost events from it.
-  At most one unsaved batch (under a second) can be lost.
+- **Tested** on the practice day:
+  - backend restarted after the stream: reports intact, validator 151/151;
+  - Postgres restarted mid-stream: one batch retried, validator 151/151;
+  - backend restarted mid-stream: nothing lost (every unique count, gap, conversation and
+    sensor value exact, 146/151), but `duplicates_dropped` and `corrupt_dropped` come out higher,
+    because each phone resends at least its last 8 MB when its connection drops. By the
+    contract those frames really were received twice.
 - **Late data:** reopens the day; the API answers `202` until the report is rebuilt.
 - **Data arriving while a report is built:** every save raises the day's version, and a report
   is kept only if the version did not change in the meantime.
@@ -102,6 +109,8 @@ TODO, once built. Known so far:
 - One program on one machine. Next step: the Kafka version
   ([02](docs/diagrams/02-target-microservices-kafka.png)), then
   [03](docs/diagrams/03-target-at-scale.png) for 10,000+ phones.
+- A backend crash mid-stream inflates the duplicate and corrupt counts (section 4). Fixing it
+  needs the phones to wait for an acknowledgement before forgetting data, a protocol change.
 - Audio is stored in Postgres; at scale it moves to object storage, or is deleted once
   transcribed.
 - `QUIET_SECONDS` is tuned for the fast test replay; with real phones, days would close at

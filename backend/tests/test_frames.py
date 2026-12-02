@@ -5,6 +5,7 @@
 # Run using: python -m pytest  (from backend/)
 ##
 
+import dataclasses
 import json
 import zlib
 from pathlib import Path
@@ -12,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from app.rules.frames import (AUDIO, CRC, HEADER, PAYLOAD_LEN, SENSOR, SENSOR_V1, SENSOR_V2,
-                        FrameParser, decode_sensor)
+                              FrameParser, HeaderCheck, decode_sensor)
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -95,6 +96,42 @@ def test_cut_off_frame_glued_to_next_bytes_is_not_corrupt():
     frames, parser = parse(partial + encode(seq=2) + encode(seq=3))
     assert [(f.seq, f.crc_ok) for f in frames] == [(2, True), (3, True)]
     assert parser.cut_off_bytes == 498
+
+
+def corrupt(frame, **changes):
+    """
+    Helper method for turning a valid frame into a corrupt one, optionally with header changes.
+
+    :param frame: A valid Frame
+    :param changes: Header fields to change, e.g. device_id=9
+    :return: The corrupt Frame
+    """
+    return dataclasses.replace(frame, crc_ok=False, **changes)
+
+
+def test_header_check_keeps_corrupt_frames_with_an_intact_header():
+    valid = parse(encode(seq=1))[0][0]
+    check = HeaderCheck()
+    assert check.check(valid) == [valid]
+    bad = corrupt(valid, seq=2)
+    assert check.check(bad) == [bad]
+
+
+def test_header_check_drops_corrupt_frames_with_a_damaged_header():
+    valid = parse(encode(seq=1))[0][0]
+    check = HeaderCheck()
+    check.check(valid)
+    assert check.check(corrupt(valid, device_id=9)) == []                        # wrong device
+    assert check.check(corrupt(valid, timestamp_ms=valid.timestamp_ms + 2**40)) == []  # far-off time
+    assert check.rejected == 2
+
+
+def test_header_check_holds_a_corrupt_frame_until_the_first_valid_one():
+    valid = parse(encode(seq=2))[0][0]
+    early_good, early_bad = corrupt(valid, seq=1), corrupt(valid, device_id=9)
+    check = HeaderCheck()
+    assert check.check(early_good) == [] and check.check(early_bad) == []
+    assert check.check(valid) == [early_good, valid]
 
 
 def test_decodes_sensor_v1_and_v2():

@@ -28,6 +28,7 @@ SENSOR_V1 = struct.Struct("<BHhhh")   # heart_rate, steps, accel x, y, z
 SENSOR_V2 = struct.Struct("<BHhhhh")  # the same, plus temperature
 NO_HEART_RATE = 255
 NO_TEMPERATURE = -32768
+MAX_HEADER_SKEW_MS = 60_000  # a corrupt frame further than this from its neighbours has a damaged header
 
 # What read_frame found at a position in the buffer
 NEED_MORE = "need_more"      # a frame may start here, but not all of it has arrived
@@ -114,6 +115,47 @@ class FrameParser:
         :return: Number of bytes in the buffer
         """
         return len(self.buffer)
+
+
+class HeaderCheck:
+    """
+    Decides, per connection, whether a corrupt frame's header is intact. Only those count as
+    corrupt_dropped [1]; the rest are damage that also hit the header. One connection carries
+    one device in time order, so an intact header matches its valid neighbours' device and time.
+    """
+
+    def __init__(self):
+        self.reference = None   # the last valid frame on this connection
+        self.pending = []       # corrupt frames seen before any valid frame
+        self.rejected = 0
+
+    def check(self, frame):
+        """
+        Helper method for passing a frame through the check.
+
+        :param frame: A frame from the parser, valid or corrupt
+        :return: List of frames to pass on, in order (empty while a corrupt frame waits)
+        """
+        if frame.crc_ok:
+            self.reference = frame
+            waiting, self.pending = self.pending, []
+            return [c for c in waiting if self.keep(c)] + [frame]
+        if self.reference is None:
+            self.pending.append(frame)
+            return []
+        return [frame] if self.keep(frame) else []
+
+    def keep(self, corrupt):
+        """
+        Helper method for comparing a corrupt frame's header with the last valid frame.
+
+        :param corrupt: A corrupt frame
+        :return: True if its device and time match, so its header is intact
+        """
+        intact = (corrupt.device_id == self.reference.device_id
+                  and abs(corrupt.timestamp_ms - self.reference.timestamp_ms) <= MAX_HEADER_SKEW_MS)
+        self.rejected += not intact
+        return intact
 
 
 def read_frame(buffer, pos):

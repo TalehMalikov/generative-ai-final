@@ -16,7 +16,7 @@ import itertools
 import logging
 from dataclasses import dataclass
 
-from ..rules.frames import AUDIO, FrameParser
+from ..rules.frames import AUDIO, FrameParser, HeaderCheck
 from ..shared.events import FRAMES
 from ..shared.logs import log_event
 
@@ -66,10 +66,11 @@ async def handle_connection(bus, reader, writer):
     conn = f"c-{next(connection_ids)}"
     log_event(log, "connection_opened", conn=conn, peer=str(writer.get_extra_info("peername")))
     parser = FrameParser()
+    headers = HeaderCheck()
     stats = ConnectionStats()
 
     # read, parse and post frames until the phone closes the connection
-    error = await read_frames(reader, parser, stats, bus)
+    error = await read_frames(reader, parser, headers, stats, bus)
     if error:
         log_event(log, "connection_error", logging.WARNING, conn=conn, error=error)
 
@@ -77,10 +78,11 @@ async def handle_connection(bus, reader, writer):
     writer.close()
     log_event(log, "connection_closed", conn=conn, device_id=stats.device_id, bytes=stats.bytes,
               audio=stats.audio, sensor=stats.sensor, corrupt=stats.corrupt,
+              damaged_headers=headers.rejected + len(headers.pending),
               junk_bytes=parser.junk_bytes, cut_off_bytes=parser.leftover_bytes())
 
 
-async def read_frames(reader, parser, stats, bus):
+async def read_frames(reader, parser, headers, stats, bus):
     """
     Helper method for reading a connection until the phone closes it, parsing as bytes arrive
     and posting each frame. We never close it ourselves: every reconnect makes the phone resend.
@@ -88,6 +90,7 @@ async def read_frames(reader, parser, stats, bus):
 
     :param reader: Stream the phone's bytes arrive on
     :param parser: This connection's frame parser
+    :param headers: This connection's HeaderCheck, which drops corrupt frames with damaged headers
     :param stats: Counters for this connection, updated in place
     :param bus: EventBus the frames are posted to
     :return: Either error message in case of failure or None in case of success.
@@ -95,9 +98,10 @@ async def read_frames(reader, parser, stats, bus):
     try:
         while chunk := await reader.read(READ_CHUNK_BYTES):
             stats.bytes += len(chunk)
-            for frame in parser.feed(chunk):
-                count_frame(frame, stats)
-                await bus.publish(FRAMES, frame)
+            for parsed in parser.feed(chunk):
+                for frame in headers.check(parsed):
+                    count_frame(frame, stats)
+                    await bus.publish(FRAMES, frame)
         return None
     except ConnectionError as e:
         return f"connection dropped: {e}"
