@@ -52,8 +52,8 @@ device-days (status and version), conversations and reports.
 
 ![Frame parser](docs/diagrams/08-frame-parser.png)
 
-The first four are confirmed on the practice day: the parser's counts match `truth.json` and
-`faults.json` exactly (`backend/tests/test_frames.py`). TODO: confirm the rest in step 4.
+All confirmed on the practice day: every Stage 1 number matches `truth.json` within the
+validator's tolerances (`backend/tests/test_frames.py`, `backend/tests/test_report.py`).
 
 | Problem | How we spot it | What we do |
 |---|---|---|
