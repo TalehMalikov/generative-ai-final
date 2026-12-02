@@ -1,7 +1,7 @@
 # __main__.py
 #
-# Starts the backend: Postgres connection, then the ingest port for phones,
-# then the HTTPS API. Run using: python -m app
+# Starts the backend in order: database, event bus and modules, the ingest port
+# for phones, then the HTTPS API. Run using: python -m app
 ##
 
 # =============================================================================
@@ -9,7 +9,8 @@
 # =============================================================================
 # [0] Uvicorn settings: https://www.uvicorn.org/settings/
 # [1] SSLContext.minimum_version: https://docs.python.org/3/library/ssl.html#ssl.SSLContext.minimum_version
-# [2] CONTRACT.md, Ports: HTTPS with TLS 1.2 or later
+# [2] docs/challenge/CONTRACT.md, Ports: HTTPS with TLS 1.2 or later
+# [3] asyncio tasks: https://docs.python.org/3/library/asyncio-task.html#creating-tasks
 
 import asyncio
 import logging
@@ -18,11 +19,31 @@ import sys
 
 import uvicorn
 
-from . import api, db, ingest
-from .config import CERT_FILE, KEY_FILE, load_config
-from .logs import log_event, setup_logging
+from .modules import api, ingest, processor, scheduler, summary
+from .rules.repair import SeqUnwrapper
+from .shared import db, store
+from .shared.bus import EventBus
+from .shared.config import CERT_FILE, KEY_FILE, load_config
+from .shared.events import DAY_CLOSED, FRAMES
+from .shared.logs import log_event, setup_logging
 
 log = logging.getLogger("main")
+
+
+async def prepare_database(pool):
+    """
+    Helper method for creating the tables (if new) and restoring the seq counters.
+
+    :param pool: Connection pool
+    :return: Either error message in case of failure or the SeqUnwrapper in case of success.
+    """
+    try:
+        await store.create_schema(pool)
+        unwrapper = SeqUnwrapper()
+        unwrapper.last.update(await store.load_last_seqs(pool))
+        return None, unwrapper
+    except db.DB_ERRORS as e:
+        return f"database setup error: {e}", None
 
 
 def create_https_server(cfg):
@@ -34,15 +55,9 @@ def create_https_server(cfg):
     """
     try:
         # [0]
-        server_config = uvicorn.Config(
-            api.app,
-            host="0.0.0.0",
-            port=cfg.api_port,
-            ssl_certfile=CERT_FILE,
-            ssl_keyfile=KEY_FILE,
-            log_config=None,
-            access_log=False,
-        )
+        server_config = uvicorn.Config(api.app, host="0.0.0.0", port=cfg.api_port,
+                                       ssl_certfile=CERT_FILE, ssl_keyfile=KEY_FILE,
+                                       log_config=None, access_log=False)
         server_config.load()
         # [1], [2]
         server_config.ssl.minimum_version = ssl.TLSVersion.TLSv1_2
@@ -51,29 +66,49 @@ def create_https_server(cfg):
         return f"cannot load TLS certificate {CERT_FILE}: {e}", None
 
 
-async def shutdown(ingest_server, pool):
+def start_modules(pool, cfg, unwrapper, https_server):
     """
-    Helper method for closing the ingest port and the database connections.
+    Helper method for starting every module as a background task on one event bus.
+    Every subscription is made before anything publishes, so no event is missed.
+    If a module crashes, the backend stops and Docker restarts it.
 
-    :param ingest_server: Running ingest server
-    :param pool: Postgres connection pool
-    :return: None
+    :param pool: Connection pool
+    :param cfg: Backend settings
+    :param unwrapper: SeqUnwrapper
+    :param https_server: The HTTPS server, stopped if a module crashes
+    :return: (the EventBus, the running tasks, a list that collects failed module names)
     """
-    ingest_server.close()
-    error = await db.close_db(pool)
-    if error:
-        log_event(log, "shutdown_error", logging.WARNING, error=error)
+    bus = EventBus()
+    frames_queue = bus.subscribe(FRAMES)
+    days_queue = bus.subscribe(DAY_CLOSED)
+    tasks, failed = [], []
+
+    def on_done(task):
+        if not task.cancelled() and task.exception():
+            log_event(log, "module_failed", logging.ERROR, module=task.get_name(), error=repr(task.exception()))
+            failed.append(task.get_name())
+            https_server.should_exit = True
+
+    # [3] keep a reference to each task, or it may be garbage-collected while running
+    for name, coro in (("processor", processor.run_processor(pool, frames_queue, unwrapper)),
+                       ("day_timer", processor.run_day_timer(pool, bus, cfg.quiet_seconds)),
+                       ("summary", summary.run_summary(pool, days_queue)),
+                       ("scheduler", scheduler.run_scheduler(pool, bus, cfg.scheduler_interval_seconds))):
+        task = asyncio.create_task(coro, name=name)
+        task.add_done_callback(on_done)
+        tasks.append(task)
+    return bus, tasks, failed
 
 
 def stop(message):
     """
-    Helper method for stopping the backend after a fatal startup error.
+    Helper method for stopping the backend after a fatal error.
     Docker then restarts it (restart: on-failure).
 
     :param message: What went wrong
     :return: None, the process exits
     """
-    log_event(log, "startup_failed", logging.ERROR, error=message)
+    log_event(log, "backend_stopped", logging.ERROR, error=message)
     sys.exit(1)
 
 
@@ -88,13 +123,11 @@ async def main():
         stop(error)
     setup_logging(cfg.log_level)
 
-    # connect to the database
+    # connect to the database, create the tables, restore the seq counters
     error, pool = await db.connect_to_db(cfg.database_url)
     if error:
         stop(error)
-
-    # open the ingest port for phones
-    error, ingest_server = await ingest.start_ingest_server(cfg.ingest_port)
+    error, unwrapper = await prepare_database(pool)
     if error:
         stop(error)
 
@@ -103,12 +136,22 @@ async def main():
     if error:
         stop(error)
 
+    # start the modules on the event bus
+    bus, tasks, failed = start_modules(pool, cfg, unwrapper, https_server)
+
+    # open the ingest port for phones
+    error, ingest_server = await ingest.start_ingest_server(cfg.ingest_port, bus)
+    if error:
+        stop(error)
+
     # serve until stopped; health answers only from here on
+    api.app.state.pool = pool
     log_event(log, "api_starting", port=cfg.api_port)
-    try:
-        await https_server.serve()
-    finally:
-        await shutdown(ingest_server, pool)
+    await https_server.serve()
+    ingest_server.close()
+    if failed:
+        stop(f"module failed: {', '.join(failed)}")
+    await db.close_db(pool)
 
 
 if __name__ == "__main__":

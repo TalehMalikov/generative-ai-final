@@ -12,9 +12,9 @@ from pathlib import Path
 
 import pytest
 
-from app.frames import AUDIO, Frame, FrameParser, decode_sensor
-from app.repair import SeqUnwrapper, unwrap_seq
-from app.report import (AudioRow, SensorRow, build_report, count_reboots, find_conversations,
+from app.rules.frames import AUDIO, Frame, FrameParser, decode_sensor
+from app.rules.repair import SeqUnwrapper, unwrap_seq
+from app.rules.report import (AudioRow, SensorRow, build_report, count_reboots, find_conversations,
                         find_gaps, heart_rate_stats, iso_time, temperature_stats, total_steps,
                         utc_date)
 

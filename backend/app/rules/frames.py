@@ -7,8 +7,8 @@
 # =============================================================================
 # REFERENCES
 # =============================================================================
-# [0] SPEC.md, Frame format: 20-byte header, payload, CRC-32 over header and payload
-# [1] CONTRACT.md, corrupt_dropped: header intact, CRC wrong; cut-off frames and junk not counted
+# [0] docs/challenge/SPEC.md, Frame format: 20-byte header, payload, CRC-32 over header and payload
+# [1] docs/challenge/CONTRACT.md, corrupt_dropped: header intact, CRC wrong; cut-off frames and junk not counted
 # [2] struct format strings: https://docs.python.org/3/library/struct.html#format-characters
 # [3] zlib.crc32: https://docs.python.org/3/library/zlib.html#zlib.crc32
 

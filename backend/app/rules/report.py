@@ -7,8 +7,8 @@
 # =============================================================================
 # REFERENCES
 # =============================================================================
-# [0] CONTRACT.md, Summary JSON: the shape of the report
-# [1] CONTRACT.md, Counting rules: how every number is counted
+# [0] docs/challenge/CONTRACT.md, Summary JSON: the shape of the report
+# [1] docs/challenge/CONTRACT.md, Counting rules: how every number is counted
 # [2] datetime.fromtimestamp: https://docs.python.org/3/library/datetime.html#datetime.datetime.fromtimestamp
 
 from collections import defaultdict
@@ -174,15 +174,25 @@ def group_by_boot(rows):
     return boots
 
 
-def utc_date(timestamp_ms):
+def utc_day(timestamp_ms):
     """
     Helper method for the UTC calendar date a frame belongs to.
 
     :param timestamp_ms: Unix epoch milliseconds
-    :return: "YYYY-MM-DD"
+    :return: datetime.date
     """
     # [2]
-    return datetime.fromtimestamp(timestamp_ms / 1000, timezone.utc).strftime("%Y-%m-%d")
+    return datetime.fromtimestamp(timestamp_ms / 1000, timezone.utc).date()
+
+
+def utc_date(timestamp_ms):
+    """
+    Helper method for the UTC calendar date a frame belongs to, as text.
+
+    :param timestamp_ms: Unix epoch milliseconds
+    :return: "YYYY-MM-DD"
+    """
+    return utc_day(timestamp_ms).isoformat()
 
 
 def iso_time(timestamp_ms):

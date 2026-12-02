@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from app.frames import (AUDIO, CRC, HEADER, PAYLOAD_LEN, SENSOR, SENSOR_V1, SENSOR_V2,
+from app.rules.frames import (AUDIO, CRC, HEADER, PAYLOAD_LEN, SENSOR, SENSOR_V1, SENSOR_V2,
                         FrameParser, decode_sensor)
 
 REPO = Path(__file__).resolve().parents[2]

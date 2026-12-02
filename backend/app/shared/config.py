@@ -7,7 +7,7 @@
 # =============================================================================
 # REFERENCES
 # =============================================================================
-# [0] CONTRACT.md, Ports: INGEST_PORT (default 9000) and API_PORT (default 8000)
+# [0] docs/challenge/CONTRACT.md, Ports: INGEST_PORT (default 9000) and API_PORT (default 8000)
 
 import os
 from dataclasses import dataclass
@@ -25,25 +25,29 @@ class Config:
     api_port: int
     database_url: str
     log_level: str
+    quiet_seconds: int
+    scheduler_interval_seconds: int
 
 
-def read_port(name, default):
+def read_int(name, default, low, high):
     """
-    Helper method for reading a TCP port number from an environment variable.
+    Helper method for reading a whole number from an environment variable.
 
     :param name: Environment variable name
-    :param default: Port to use when the variable is not set
-    :return: Either error message in case of failure or the port in case of success.
+    :param default: Value to use when the variable is not set
+    :param low: Smallest allowed value
+    :param high: Largest allowed value
+    :return: Either error message in case of failure or the number in case of success.
     """
     raw = os.environ.get(name, str(default))
     try:
-        port = int(raw)
+        value = int(raw)
     except ValueError:
         return f"{name} must be a number, got {raw!r}", None
 
-    if not 1 <= port <= 65535:
-        return f"{name} must be between 1 and 65535, got {port}", None
-    return None, port
+    if not low <= value <= high:
+        return f"{name} must be between {low} and {high}, got {value}", None
+    return None, value
 
 
 def load_config():
@@ -52,24 +56,27 @@ def load_config():
 
     :return: Either error message in case of failure or Config in case of success.
     """
+    values = {}
     # [0]
-    error, ingest_port = read_port("INGEST_PORT", 9000)
-    if error:
-        return error, None
-
-    error, api_port = read_port("API_PORT", 8000)
-    if error:
-        return error, None
+    for name, default, low, high in (("INGEST_PORT", 9000, 1, 65535),
+                                     ("API_PORT", 8000, 1, 65535),
+                                     ("QUIET_SECONDS", 20, 5, 3600),
+                                     ("SCHEDULER_INTERVAL_SECONDS", 30, 5, 3600)):
+        error, values[name] = read_int(name, default, low, high)
+        if error:
+            return error, None
 
     log_level = os.environ.get("LOG_LEVEL", "INFO").upper()
     if log_level not in LOG_LEVELS:
         return f"LOG_LEVEL must be one of {', '.join(LOG_LEVELS)}, got {log_level!r}", None
 
     return None, Config(
-        ingest_port=ingest_port,
-        api_port=api_port,
+        ingest_port=values["INGEST_PORT"],
+        api_port=values["API_PORT"],
         database_url=os.environ.get("DATABASE_URL", "postgresql://backend:backend@postgres:5432/backend"),
         log_level=log_level,
+        quiet_seconds=values["QUIET_SECONDS"],
+        scheduler_interval_seconds=values["SCHEDULER_INTERVAL_SECONDS"],
     )
 
 ### EOF

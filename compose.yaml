@@ -8,7 +8,7 @@ include:
 
 services:
   # Add any services your backend needs under its depends_on, so starting it starts them.
-  # For stage 2, add the transcriber there too; TRANSCRIBER.md shows how.
+  # For stage 2, add the transcriber there too; docs/challenge/TRANSCRIBER.md shows how.
   backend:
     build:
       context: ./backend
@@ -25,6 +25,8 @@ services:
       TRANSCRIBER_URL: "http://transcriber:8100"
       DATABASE_URL: "postgresql://${POSTGRES_USER:-backend}:${POSTGRES_PASSWORD:-backend}@postgres:5432/${POSTGRES_DB:-backend}"
       LOG_LEVEL: "${LOG_LEVEL:-INFO}"
+      QUIET_SECONDS: "${QUIET_SECONDS:-20}"
+      SCHEDULER_INTERVAL_SECONDS: "${SCHEDULER_INTERVAL_SECONDS:-30}"
     volumes:
       - ./certs:/certs:ro
     ports:
