@@ -50,7 +50,10 @@ device-days (status and version), conversations and reports.
 
 ## 3. Inconsistencies in the stream
 
-TODO: confirm each one against the real stream once the parser runs.
+![Frame parser](docs/diagrams/08-frame-parser.png)
+
+The first four are confirmed on the practice day: the parser's counts match `truth.json` and
+`faults.json` exactly (`backend/tests/test_frames.py`). TODO: confirm the rest in step 4.
 
 | Problem | How we spot it | What we do |
 |---|---|---|

@@ -7,3 +7,6 @@ certs/server.csr
 certs/server.ext
 certs/.gen.*/
 .DS_Store
+__pycache__/
+*.pyc
+.pytest_cache/
