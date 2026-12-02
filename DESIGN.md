@@ -20,9 +20,9 @@ they post events on an in-memory event bus and react to the ones they need.
 6. **API** serves `/v1/summary` over HTTPS (port 8000): `404` unknown, `202` still working,
    `200` with the report.
 
-Data comes in as the binary frames of `SPEC.md` and goes out as the JSON of `CONTRACT.md`.
-Between modules, events are plain Python objects. Postgres holds the frames, link counters,
-device-days (status and version), conversations and reports.
+Data comes in as the binary frames of [`SPEC.md`](docs/challenge/SPEC.md) and goes out as the JSON of [`CONTRACT.md`](docs/challenge/CONTRACT.md).
+Between modules, events are plain Python objects. Postgres holds the frames, the device-days
+(status, version, duplicate and corrupt counters) and the reports.
 
 ![Docker setup](docs/diagrams/07-docker-setup.png)
 
