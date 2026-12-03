@@ -1,9 +1,9 @@
 # summary.py
 #
 # Builds a device-day's report once the day is closed and every conversation has
-# its transcript. Runs on day-closed and on every transcript-ready. The report is
-# kept only if the day's version did not change, so a report built while new
-# frames were arriving is never served.
+# its transcript. Runs on day-closed and on every transcript-ready. The day is
+# locked while its report is built, and the API serves a report only if it was
+# built from the day's current version.
 ##
 
 # =============================================================================

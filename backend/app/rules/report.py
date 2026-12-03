@@ -182,16 +182,6 @@ def utc_day(timestamp_ms):
     return datetime.fromtimestamp(timestamp_ms / 1000, timezone.utc).date()
 
 
-def utc_date(timestamp_ms):
-    """
-    Helper method for the UTC calendar date a frame belongs to, as text.
-
-    :param timestamp_ms: Unix epoch milliseconds
-    :return: "YYYY-MM-DD"
-    """
-    return utc_day(timestamp_ms).isoformat()
-
-
 def iso_time(timestamp_ms):
     """
     Helper method for formatting a time the way the contract does: UTC, milliseconds, "Z".

@@ -54,7 +54,6 @@ class Frame:
 class SensorReading:
     heart_rate: int | None
     steps: int
-    accel_mg: tuple
     temperature_c: float | None
 
 
@@ -266,15 +265,14 @@ def decode_sensor(frame):
     :return: SensorReading
     """
     if frame.version == 1:
-        heart_rate, steps, ax, ay, az = SENSOR_V1.unpack(frame.payload)
+        heart_rate, steps, *_accel = SENSOR_V1.unpack(frame.payload)
         temperature = NO_TEMPERATURE
     else:
-        heart_rate, steps, ax, ay, az, temperature = SENSOR_V2.unpack(frame.payload)
+        heart_rate, steps, *_accel, temperature = SENSOR_V2.unpack(frame.payload)
 
     return SensorReading(
         heart_rate=None if heart_rate == NO_HEART_RATE else heart_rate,
         steps=steps,
-        accel_mg=(ax, ay, az),
         temperature_c=None if temperature == NO_TEMPERATURE else temperature / 100,
     )
 

@@ -160,7 +160,7 @@ async def main():
     ingest_server.close()
     if failed:
         stop(f"module failed: {', '.join(failed)}")
-    await db.close_db(pool)
+    await pool.close()
 
 
 if __name__ == "__main__":

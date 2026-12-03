@@ -42,17 +42,4 @@ async def connect_to_db(database_url):
     return f"could not connect to Postgres after {CONNECT_ATTEMPTS} attempts", None
 
 
-async def close_db(pool):
-    """
-    Helper method for closing all Postgres connections.
-
-    :param pool: Connection pool
-    :return: Either error message in case of failure or None in case of success.
-    """
-    try:
-        await pool.close()
-        return None
-    except DB_ERRORS as e:
-        return f"db close error: {e}"
-
 ### EOF

@@ -137,7 +137,7 @@ def test_header_check_holds_a_corrupt_frame_until_the_first_valid_one():
 def test_decodes_sensor_v1_and_v2():
     v1 = decode_sensor(parse(encode(SENSOR, version=1, payload=SENSOR_V1.pack(61, 120, 10, -20, 1005)))[0][0])
     v2 = decode_sensor(parse(encode(SENSOR, version=2, payload=SENSOR_V2.pack(61, 120, 10, -20, 1005, 2285)))[0][0])
-    assert (v1.heart_rate, v1.steps, v1.accel_mg, v1.temperature_c) == (61, 120, (10, -20, 1005), None)
+    assert (v1.heart_rate, v1.steps, v1.temperature_c) == (61, 120, None)
     assert (v2.heart_rate, v2.temperature_c) == (61, 22.85)
 
 

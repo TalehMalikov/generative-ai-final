@@ -16,7 +16,7 @@ from app.rules.frames import AUDIO, Frame, FrameParser, HeaderCheck, decode_sens
 from app.rules.repair import SeqUnwrapper, unwrap_seq
 from app.rules.report import (AudioRow, SensorRow, build_report, count_reboots, find_conversations,
                         find_gaps, heart_rate_stats, iso_time, temperature_stats, total_steps,
-                        utc_date)
+                        utc_day)
 
 REPO = Path(__file__).resolve().parents[2]
 T0 = 1_773_471_900_000  # 2026-03-14T07:05:00.000Z
@@ -85,7 +85,7 @@ def test_reboots_are_distinct_boots_minus_one():
 
 def test_time_format_matches_contract():
     assert iso_time(T0) == "2026-03-14T07:05:00.000Z"
-    assert utc_date(T0) == "2026-03-14"
+    assert utc_day(T0).isoformat() == "2026-03-14"
 
 
 def summarize_practice_day(device):
@@ -104,7 +104,7 @@ def summarize_practice_day(device):
               for parsed in parser.feed(data[i:i + 64 * 1024])
               for frame in headers.check(parsed))
     for frame in frames:
-        date = utc_date(frame.timestamp_ms)
+        date = utc_day(frame.timestamp_ms).isoformat()
         if not frame.crc_ok:
             corrupt[date] += 1
             continue
