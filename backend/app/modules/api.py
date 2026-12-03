@@ -10,6 +10,7 @@
 # [0] docs/challenge/CONTRACT.md, GET /v1/health: 200 with {"status": "ok"} once ready for phones
 # [1] docs/challenge/CONTRACT.md, Summary: 200 report, 202 processing, 400 bad_request, 404 not_found
 # [2] FastAPI, using the Request directly: https://fastapi.tiangolo.com/advanced/using-request-directly/
+# [3] docs/challenge/SPEC.md, Frame format: device_id is a u16
 
 import logging
 import re
@@ -24,6 +25,7 @@ from ..shared.logs import log_event
 
 DATE_FORMAT = re.compile(r"\d{4}-\d{2}-\d{2}")
 DEVICE_FORMAT = re.compile(r"\d+")
+MAX_DEVICE_ID = 65535  # [3]
 
 app = FastAPI()
 log = logging.getLogger("api")
@@ -76,11 +78,14 @@ async def answer(request, device_id, day):
     if error:
         return bad_request(error)
 
-    try:
-        row = await store.read_summary(request.app.state.pool, device_id, day)
-    except DB_ERRORS as e:
-        log_event(log, "summary_error", logging.WARNING, device_id=device_id, date=day, error=str(e))
-        return JSONResponse({"error": "unavailable"}, status_code=503)
+    # a number no frame header can hold is never a device, and too big for the database column
+    row = None
+    if 0 <= device_id <= MAX_DEVICE_ID:
+        try:
+            row = await store.read_summary(request.app.state.pool, device_id, day)
+        except DB_ERRORS as e:
+            log_event(log, "summary_error", logging.WARNING, device_id=device_id, date=day, error=str(e))
+            return JSONResponse({"error": "unavailable"}, status_code=503)
 
     # [1]
     if row is None:

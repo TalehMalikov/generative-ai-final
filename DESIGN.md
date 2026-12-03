@@ -138,7 +138,8 @@ lost frames with silence, and sends the PCM with a `Content-Length`. Anything lo
 300 s is split.
 
 When the transcriber is busy or restarting: there are two workers, well under its queue of 8.
-On 503 they wait for `Retry-After`. If the connection drops, they wait and send again. After a
+On 503 they wait for `Retry-After`. If the connection drops or the answer is cut off, they wait
+and send again. If Postgres goes away in the middle of a job, the worker waits for it. After a
 backend restart, unfinished jobs go back to PENDING. Sending the same audio twice is safe,
 because it always gives the same text.
 
@@ -167,6 +168,11 @@ after the stream ended, with a word error rate of at most 0.058 (the limit is 0.
   this rule is untested on real faults and could miscount on other data.
 - There is one transcriber and it handles one request at a time. More phones would need more
   transcribers.
+- Audio that arrives after its conversation was transcribed isn't added to it, so that
+  transcript can miss a few words.
+- Two long outages aren't handled: a transcriber down for more than about an hour fills the job
+  queue and stops ingest, and more than 32,767 lost frames in a row (hours of sensor data)
+  confuse the seq unwrapping. Neither can happen in a test replay.
 - There is no authentication. Anyone on the network can send frames or read a summary. Next: a
   certificate per phone, and API keys.
 - Audio stays in Postgres forever. Next: move it to object storage, or delete it once it's

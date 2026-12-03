@@ -14,6 +14,7 @@
 # [3] asyncio.to_thread: https://docs.python.org/3/library/asyncio-task.html#asyncio.to_thread
 
 import asyncio
+import http.client
 import json
 import logging
 import urllib.error
@@ -51,11 +52,7 @@ async def run_worker(pool, queue, bus, url):
     One worker: transcribes one conversation at a time, forever.
     """
     while True:
-        event = await queue.get()
-        error = await transcribe_conversation(pool, bus, url, event)
-        if error:
-            log_event(log, "transcription_error", logging.WARNING, device_id=event.device_id,
-                      date=event.day, start_ms=event.start_ms, error=error)
+        await transcribe_conversation(pool, bus, url, await queue.get())
 
 
 async def transcribe_conversation(pool, bus, url, event):
@@ -66,30 +63,42 @@ async def transcribe_conversation(pool, bus, url, event):
     :param bus: EventBus
     :param url: The transcriber's address
     :param event: ConversationClosed
-    :return: Either error message in case of failure or None in case of success.
+    :return: None, once the job is finished or another worker has it
     """
     key = (event.device_id, event.day, event.start_ms, event.end_ms)
-    try:
-        # take the job, unless another worker has it or it is already done
-        if not await store.claim_conversation(pool, *key):
-            return None
-        frames = await store.load_conversation_audio(pool, *key)
-    except DB_ERRORS as e:
-        return f"job load error: {e}"
+    # take the job, unless another worker has it or it is already done
+    if not await retry_db(store.claim_conversation, pool, *key):
+        return None
+    frames = await retry_db(store.load_conversation_audio, pool, *key)
 
     # build the audio and send it, piece by piece if it is over 300 s
     pcm = build_pcm(frames)
     error, text = await transcribe_pcm(url, pcm)
     status = "FAILED" if error else "DONE"
 
-    try:
-        await store.finish_conversation(pool, *key, status, text)
-    except DB_ERRORS as e:
-        return f"job save error: {e}"
+    await retry_db(store.finish_conversation, pool, *key, status, text)
     log_event(log, "transcript_saved", device_id=event.device_id, date=event.day, start_ms=event.start_ms,
               seconds=round(len(pcm) / 32000, 1), status=status, error=error)
     await bus.publish(TRANSCRIPT_READY, TranscriptReady(event.device_id, event.day))
     return None
+
+
+async def retry_db(call, *args):
+    """
+    Helper method for running one database call, retrying until Postgres answers.
+    A claimed job is only put back to PENDING at startup, so giving up here would
+    leave it IN_PROGRESS for good.
+
+    :param call: A store function
+    :param args: Its arguments
+    :return: What the call returns
+    """
+    while True:
+        try:
+            return await call(*args)
+        except DB_ERRORS as e:
+            log_event(log, "db_retry", logging.WARNING, call=call.__name__, error=str(e))
+            await asyncio.sleep(RETRY_SECONDS)
 
 
 async def transcribe_pcm(url, pcm):
@@ -150,10 +159,11 @@ def post_audio(url, pcm):
         with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:
             return 200, None, json.loads(response.read())["text"], None
     except urllib.error.HTTPError as e:
-        # [1]
+        # [1] the body is not read: a transcriber dying mid-answer would raise again here
         retry_after = e.headers.get("Retry-After")
-        return e.code, int(retry_after) if retry_after and retry_after.isdigit() else None, None, e.read()[:200].decode(errors="replace")
-    except (urllib.error.URLError, OSError, ValueError, KeyError) as e:
+        return e.code, int(retry_after) if retry_after and retry_after.isdigit() else None, None, str(e.reason)
+    except (urllib.error.URLError, OSError, http.client.HTTPException, ValueError, KeyError, TypeError) as e:
+        # no answer, a cut-off answer or one that isn't {"text": ...}: treated as not answered
         return None, None, None, str(e)
 
 ### EOF
