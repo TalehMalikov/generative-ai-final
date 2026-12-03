@@ -39,8 +39,8 @@ are already in `certs/`.
 curl --ssl-no-revoke --cacert certs/ca.pem "https://localhost:8000/v1/summary?device_id=1&date=2026-03-14"
 ```
 
-`404` unknown device or day, `202` still building, `200` the report. `--ssl-no-revoke` is
-only needed on Windows.
+`400` bad request, `404` unknown device or day, `202` still building, `200` the report.
+`--ssl-no-revoke` is only needed on Windows.
 
 ## Tests
 
@@ -56,4 +56,6 @@ bash scripts/test.sh e2e      # full run only
   somewhere else, like `C:\Projects`.
 - Validator keeps waiting on transcripts: the transcriber is still loading. See
   `docker compose logs transcriber`.
+- Linux, the unit tests can't write to `raw/`: run them as
+  `HOST_UID=$(id -u) HOST_GID=$(id -g) bash scripts/test.sh`.
 - Backend logs: `docker compose logs -f backend`.

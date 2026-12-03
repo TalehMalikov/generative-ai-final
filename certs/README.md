@@ -7,4 +7,4 @@
   (also `localhost` and `127.0.0.1` for testing from the host), signed by the CA.
 
 The CA's private key is deleted when the script finishes and is never committed.
-To make new ones, run `bash scripts/gen-certs.sh`. See Certificates in the README.
+To make new ones, run `bash scripts/gen-certs.sh`.
