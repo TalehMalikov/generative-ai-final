@@ -21,6 +21,10 @@ bus and listens to the events it needs.
 6. API serves `/v1/summary` over HTTPS on port 8000. It answers 404 for an unknown device or
    day, 202 while the report is being built, and 200 with the report.
 
+The same thing as one run, from the wearable to the report:
+
+![Big picture](docs/diagrams/11-big-picture.png)
+
 Frames come in as described in [`SPEC.md`](docs/challenge/SPEC.md) and reports go out as
 described in [`CONTRACT.md`](docs/challenge/CONTRACT.md). Postgres keeps the frames, one row
 per device and day (status, version, duplicate and corrupt counts), and the reports.

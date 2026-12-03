@@ -31,6 +31,8 @@ bash scripts/test.sh e2e      # only the emulator and validator run
 The unit tests run in the backend's own Python image, so nothing is installed locally. On
 Windows, run the script from Git Bash or WSL.
 
+![Test run](docs/diagrams/10-test-run.png)
+
 ## Certificates
 
 `certs/` holds our certificate authority (`ca.pem`) and the backend's certificate for the name
