@@ -55,9 +55,8 @@ The queue between Ingest and Processor has a fixed size. If Processor falls behi
 stops reading and TCP makes the phone wait. Nothing is lost and memory stays small.
 
 A day closes when the phone goes quiet. If that `day-closed` event gets lost, the Scheduler
-sends it again. I didn't use a job at
-midnight because the validator only waits 10 minutes, and one fixed time doesn't fit every
-phone.
+sends it again. I didn't use a job at midnight because the validator only waits 10 minutes,
+and one fixed time doesn't fit every phone.
 
 Each connection has its own byte buffer, so a frame cut off by a disconnect is never glued to
 the bytes of the next connection.
@@ -100,8 +99,8 @@ damaged-header rule is a guard that never fired there.
 
 If the backend crashes, Docker restarts it. The phones reconnect and send their recent data
 again, and the duplicates are dropped. Everything already saved is in Postgres. On startup,
-unfinished transcription jobs go back to PENDING, and the Scheduler sends again the
-`day-closed` and `conversation-closed` events that were lost.
+unfinished transcription jobs go back to PENDING, and the Scheduler re-sends any `day-closed`
+and `conversation-closed` events that were lost.
 
 I tested three crashes on the practice day:
 
@@ -140,8 +139,8 @@ lost frames with silence, and sends the PCM with a `Content-Length`. Anything lo
 When the transcriber is busy or restarting: there are two workers, well under its queue of 8.
 On 503 they wait for `Retry-After`. If the connection drops or the answer is cut off, they wait
 and send again. If Postgres goes away in the middle of a job, the worker waits for it. After a
-backend restart, unfinished jobs go back to PENDING. Sending the same audio twice is safe,
-because it always gives the same text.
+backend restart, unfinished jobs go back to PENDING. Sending the same audio twice only costs
+time: a job is claimed by one worker and saved once.
 
 At the end of the day, Summary works out the conversations again from all the day's frames and
 matches them to the jobs (start and end within 1 s). A conversation without a job gets one.
@@ -172,7 +171,7 @@ after the stream ended, with a word error rate of at most 0.058 (the limit is 0.
   transcript can miss a few words.
 - Two long outages aren't handled: a transcriber down for more than about an hour fills the job
   queue and stops ingest, and more than 32,767 lost frames in a row (hours of sensor data)
-  confuse the seq unwrapping. Neither can happen in a test replay.
+  confuse the seq unwrapping. Neither happens on the practice day.
 - There is no authentication. Anyone on the network can send frames or read a summary. Next: a
   certificate per phone, and API keys.
 - Audio stays in Postgres forever. Next: move it to object storage, or delete it once it's
@@ -189,3 +188,8 @@ after the stream ended, with a word error rate of at most 0.058 (the limit is 0.
 - Claude Code, an AI coding assistant. I used it to explain the challenge code, argue through
   the design options, and draft the code, tests and diagrams. I made the design decisions,
   reviewed everything, and checked it with the tests and the validator.
+
+## Scaling
+
+Not part of this write-up. The scaled architecture (Kafka microservices, then 10,000+ phones) is in
+[docs/diagrams/README.md](docs/diagrams/README.md).

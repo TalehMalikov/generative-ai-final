@@ -1,7 +1,8 @@
 # Wearable Backend
 
 Takes the phones' raw TCP streams, repairs them, transcribes the conversations, and serves
-each device's day as JSON over HTTPS. How it works: [DESIGN.md](DESIGN.md).
+each device's day as JSON over HTTPS. How it works: [DESIGN.md](DESIGN.md). The scaled
+architecture (Kafka, 10,000+ phones): [docs/diagrams](docs/diagrams/README.md).
 
 ## Requirements
 
