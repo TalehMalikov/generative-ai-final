@@ -70,6 +70,8 @@ certificate.
 I checked every rule against the practice day. All stage 1 numbers match `truth.json` within
 the validator's tolerances (`backend/tests/test_frames.py`, `backend/tests/test_report.py`).
 
+![Test run](docs/diagrams/10-test-run.png)
+
 | What I found | How I detect it | What I do |
 |---|---|---|
 | Junk bytes | No valid header | Skip to the next `5A A5` with a sensible header |

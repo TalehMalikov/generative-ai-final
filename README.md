@@ -1,39 +1,59 @@
 # Wearable Backend
 
-Reads the raw TCP streams of the wearers' phones, repairs them, transcribes every
-conversation, and serves each wearer's day as JSON over HTTPS. How it works and why:
-[DESIGN.md](DESIGN.md). The challenge brief: [docs/challenge/](docs/challenge/README.md).
+Takes the phones' raw TCP streams, repairs them, transcribes the conversations, and serves
+each device's day as JSON over HTTPS. How it works: [DESIGN.md](DESIGN.md).
+
+## Requirements
+
+- Git
+- Docker with Compose 2.20 or later, 4 GB of memory and 8 GB of free disk for Docker
+- On Windows: Docker Desktop (WSL 2) and Git Bash. Don't clone into OneDrive.
 
 ## Run
 
-Needs Docker with Compose 2.20 or later, at least 4 GB of memory for Docker, and 8 GB of free
-disk. On Windows, use WSL 2.
-
 ```
-docker compose up --build backend     # backend + Postgres + transcriber
-docker compose run --rm emulator      # in a second terminal: streams the practice day (~90 s)
-docker compose run --rm validator     # checks every number and transcript
-docker compose down -v                # start from empty before the next run
+git clone -b backend https://github.com/NodeGlobe/backend-challenge-v2-talehmalikov.git
+cd backend-challenge-v2-talehmalikov
+docker compose up --build backend
 ```
 
-The first build downloads the transcriber's model (about 800 MB). Settings are in
-[.env.example](.env.example); copy it to `.env` to change any of them. Logs:
-`docker compose logs -f backend`.
+This starts the backend, Postgres and the transcriber. The first build downloads about
+800 MB. The backend is ready when the logs show `ingest_listening`.
+
+Then, in a second terminal:
+
+```
+docker compose run --rm emulator     # streams the practice day, stops by itself (~90 s)
+docker compose run --rm validator    # checks every summary and transcript
+```
+
+When you're done, press `Ctrl+C` and run `docker compose down -v`. It deletes the database,
+so the next run starts empty.
+
+No `.env` is needed. To change a setting, copy `.env.example` to `.env`. The certificates
+are already in `certs/`.
+
+## Try the API
+
+```
+curl --ssl-no-revoke --cacert certs/ca.pem "https://localhost:8000/v1/summary?device_id=1&date=2026-03-14"
+```
+
+`404` unknown device or day, `202` still building, `200` the report. `--ssl-no-revoke` is
+only needed on Windows.
 
 ## Tests
 
 ```
-bash scripts/test.sh          # unit tests, then the whole practice day through the validator
-bash scripts/test.sh unit     # only the unit tests (about 6 s)
-bash scripts/test.sh e2e      # only the emulator and validator run
+bash scripts/test.sh          # unit tests, then the full run above from an empty database
+bash scripts/test.sh unit     # unit tests only
+bash scripts/test.sh e2e      # full run only
 ```
 
-The unit tests run in the backend's own Python image, so nothing is installed locally. On
-Windows, run the script from Git Bash or WSL.
+## Troubleshooting
 
-![Test run](docs/diagrams/10-test-run.png)
-
-## Certificates
-
-`certs/` holds our certificate authority (`ca.pem`) and the backend's certificate for the name
-`backend` (`server.pem`, `server-key.pem`). To make new ones: `bash scripts/gen-certs.sh`.
+- Build fails with "invalid file request" on Windows: the folder is in OneDrive. Clone it
+  somewhere else, like `C:\Projects`.
+- Validator keeps waiting on transcripts: the transcriber is still loading. See
+  `docker compose logs transcriber`.
+- Backend logs: `docker compose logs -f backend`.
