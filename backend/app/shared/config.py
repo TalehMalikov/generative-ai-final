@@ -27,6 +27,8 @@ class Config:
     log_level: str
     quiet_seconds: int
     scheduler_interval_seconds: int
+    transcriber_url: str
+    transcript_wait_seconds: int
 
 
 def read_int(name, default, low, high):
@@ -61,7 +63,8 @@ def load_config():
     for name, default, low, high in (("INGEST_PORT", 9000, 1, 65535),
                                      ("API_PORT", 8000, 1, 65535),
                                      ("QUIET_SECONDS", 20, 5, 3600),
-                                     ("SCHEDULER_INTERVAL_SECONDS", 30, 5, 3600)):
+                                     ("SCHEDULER_INTERVAL_SECONDS", 30, 5, 3600),
+                                     ("TRANSCRIPT_WAIT_SECONDS", 420, 0, 3600)):
         error, values[name] = read_int(name, default, low, high)
         if error:
             return error, None
@@ -77,6 +80,8 @@ def load_config():
         log_level=log_level,
         quiet_seconds=values["QUIET_SECONDS"],
         scheduler_interval_seconds=values["SCHEDULER_INTERVAL_SECONDS"],
+        transcriber_url=os.environ.get("TRANSCRIBER_URL", "http://transcriber:8100").rstrip("/"),
+        transcript_wait_seconds=values["TRANSCRIPT_WAIT_SECONDS"],
     )
 
 ### EOF

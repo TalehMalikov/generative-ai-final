@@ -15,6 +15,9 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      # started, not healthy: if the transcriber cannot load, stage 1 still runs
+      transcriber:
+        condition: service_started
     restart: on-failure
     networks:
       - challenge
@@ -22,11 +25,12 @@ services:
     environment:
       INGEST_PORT: "${INGEST_PORT:-9000}"
       API_PORT: "${API_PORT:-8000}"
-      TRANSCRIBER_URL: "http://transcriber:8100"
+      TRANSCRIBER_URL: "${TRANSCRIBER_URL:-http://transcriber:8100}"
       DATABASE_URL: "postgresql://${POSTGRES_USER:-backend}:${POSTGRES_PASSWORD:-backend}@postgres:5432/${POSTGRES_DB:-backend}"
       LOG_LEVEL: "${LOG_LEVEL:-INFO}"
       QUIET_SECONDS: "${QUIET_SECONDS:-20}"
       SCHEDULER_INTERVAL_SECONDS: "${SCHEDULER_INTERVAL_SECONDS:-30}"
+      TRANSCRIPT_WAIT_SECONDS: "${TRANSCRIPT_WAIT_SECONDS:-420}"
     volumes:
       - ./certs:/certs:ro
     ports:

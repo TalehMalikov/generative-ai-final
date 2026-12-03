@@ -19,12 +19,13 @@ import sys
 
 import uvicorn
 
-from .modules import api, ingest, processor, scheduler, summary
+from .modules import api, ingest, processor, scheduler, summary, transcription
+from .rules.conversations import ConversationTracker
 from .rules.repair import SeqUnwrapper
 from .shared import db, store
 from .shared.bus import EventBus
 from .shared.config import CERT_FILE, KEY_FILE, load_config
-from .shared.events import DAY_CLOSED, FRAMES
+from .shared.events import CONVERSATION_CLOSED, DAY_CLOSED, FRAMES, TRANSCRIPT_READY
 from .shared.logs import log_event, setup_logging
 
 log = logging.getLogger("main")
@@ -32,7 +33,8 @@ log = logging.getLogger("main")
 
 async def prepare_database(pool):
     """
-    Helper method for creating the tables (if new) and restoring the seq counters.
+    Helper method for creating the tables (if new), restoring the seq counters, and handing
+    back transcription jobs a previous run was working on when it stopped.
 
     :param pool: Connection pool
     :return: Either error message in case of failure or the SeqUnwrapper in case of success.
@@ -41,6 +43,7 @@ async def prepare_database(pool):
         await store.create_schema(pool)
         unwrapper = SeqUnwrapper()
         unwrapper.last.update(await store.load_last_seqs(pool))
+        await store.release_conversations(pool)
         return None, unwrapper
     except db.DB_ERRORS as e:
         return f"database setup error: {e}", None
@@ -80,8 +83,11 @@ def start_modules(pool, cfg, unwrapper, https_server):
     """
     bus = EventBus()
     frames_queue = bus.subscribe(FRAMES)
+    conversations_queue = bus.subscribe(CONVERSATION_CLOSED)
+    transcripts_queue = bus.subscribe(TRANSCRIPT_READY)
     days_queue = bus.subscribe(DAY_CLOSED)
     tasks, failed = [], []
+    wait = cfg.transcript_wait_seconds
 
     def on_done(task):
         if not task.cancelled() and task.exception():
@@ -90,10 +96,13 @@ def start_modules(pool, cfg, unwrapper, https_server):
             https_server.should_exit = True
 
     # [3] keep a reference to each task, or it may be garbage-collected while running
-    for name, coro in (("processor", processor.run_processor(pool, frames_queue, unwrapper)),
-                       ("day_timer", processor.run_day_timer(pool, bus, cfg.quiet_seconds)),
-                       ("summary", summary.run_summary(pool, days_queue)),
-                       ("scheduler", scheduler.run_scheduler(pool, bus, cfg.scheduler_interval_seconds))):
+    for name, coro in (
+            ("processor", processor.run_processor(pool, frames_queue, bus, unwrapper, ConversationTracker())),
+            ("day_timer", processor.run_day_timer(pool, bus, cfg.quiet_seconds)),
+            ("transcription", transcription.run_transcription(pool, conversations_queue, bus, cfg.transcriber_url)),
+            ("summary_days", summary.run_on_day_closed(pool, days_queue, bus, wait)),
+            ("summary_transcripts", summary.run_on_transcript_ready(pool, transcripts_queue, bus, wait)),
+            ("scheduler", scheduler.run_scheduler(pool, bus, cfg.scheduler_interval_seconds))):
         task = asyncio.create_task(coro, name=name)
         task.add_done_callback(on_done)
         tasks.append(task)

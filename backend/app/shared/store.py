@@ -21,7 +21,7 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS audio_frames (
     device_id int, boot_id smallint, seq bigint, ts_ms bigint, day date, pcm bytea,
     PRIMARY KEY (device_id, boot_id, seq));
-CREATE INDEX IF NOT EXISTS audio_frames_by_day ON audio_frames (device_id, day);
+CREATE INDEX IF NOT EXISTS audio_frames_by_time ON audio_frames (device_id, day, ts_ms);
 
 CREATE TABLE IF NOT EXISTS sensor_frames (
     device_id int, boot_id smallint, seq bigint, ts_ms bigint, day date,
@@ -40,6 +40,12 @@ CREATE TABLE IF NOT EXISTS device_days (
 CREATE TABLE IF NOT EXISTS reports (
     device_id int, day date, version int NOT NULL, body jsonb NOT NULL,
     PRIMARY KEY (device_id, day));
+
+CREATE TABLE IF NOT EXISTS conversations (
+    device_id int, day date, start_ms bigint, end_ms bigint,
+    status text NOT NULL,                    -- PENDING, IN_PROGRESS, DONE or FAILED
+    transcript text, updated_at timestamptz NOT NULL,
+    PRIMARY KEY (device_id, day, start_ms, end_ms));
 """
 
 
@@ -151,7 +157,7 @@ async def find_stuck_days(pool, older_than_seconds, limit):
         older_than_seconds, limit)
 
 
-async def lock_day(conn, device_id, day):
+async def lock_day(conn, device_id, day, wait_seconds):
     """
     Helper method for reading a device-day and locking it until the transaction ends,
     so no new frames change it while its report is built.
@@ -159,13 +165,15 @@ async def lock_day(conn, device_id, day):
     :param conn: Connection inside a transaction
     :param device_id: Device ID
     :param day: Date
-    :return: Record (status, version, duplicates, corrupt), or None
+    :param wait_seconds: How long after closing to wait for transcripts
+    :return: Record (status, version, duplicates, corrupt, waited_enough), or None
     """
     # [2]
     return await conn.fetchrow(
-        """SELECT status, version, duplicates, corrupt FROM device_days
-           WHERE device_id = $1 AND day = $2 FOR UPDATE""",
-        device_id, day)
+        """SELECT status, version, duplicates, corrupt,
+                  coalesce(closed_at < now() - make_interval(secs => $3), false) AS waited_enough
+           FROM device_days WHERE device_id = $1 AND day = $2 FOR UPDATE""",
+        device_id, day, wait_seconds)
 
 
 async def load_day_frames(conn, device_id, day):
@@ -202,6 +210,106 @@ async def save_report(conn, device_id, day, version, body):
         device_id, day, version, body)
     await conn.execute(
         "UPDATE device_days SET status = 'REPORTED' WHERE device_id = $1 AND day = $2", device_id, day)
+
+
+async def add_conversations(conn, rows):
+    """
+    Helper method for saving conversations that need a transcript, skipping any already saved.
+
+    :param conn: Connection inside a transaction
+    :param rows: Tuples (device_id, day, start_ms, end_ms)
+    :return: None
+    """
+    if rows:
+        await conn.executemany(
+            """INSERT INTO conversations (device_id, day, start_ms, end_ms, status, updated_at)
+               VALUES ($1, $2, $3, $4, 'PENDING', now()) ON CONFLICT DO NOTHING""",
+            rows)
+
+
+async def load_conversations(conn, device_id, day):
+    """
+    Helper method for loading a device-day's transcription jobs.
+
+    :param conn: Connection
+    :param device_id: Device ID
+    :param day: Date
+    :return: Records (start_ms, end_ms, status, transcript)
+    """
+    return await conn.fetch(
+        "SELECT start_ms, end_ms, status, transcript FROM conversations WHERE device_id = $1 AND day = $2",
+        device_id, day)
+
+
+async def claim_conversation(pool, device_id, day, start_ms, end_ms):
+    """
+    Helper method for taking a waiting transcription job, so no other worker takes it too.
+
+    :param pool: Connection pool
+    :return: True if this worker got it
+    """
+    claimed = await pool.fetchval(
+        """UPDATE conversations SET status = 'IN_PROGRESS', updated_at = now()
+           WHERE device_id = $1 AND day = $2 AND start_ms = $3 AND end_ms = $4 AND status = 'PENDING'
+           RETURNING true""",
+        device_id, day, start_ms, end_ms)
+    return bool(claimed)
+
+
+async def load_conversation_audio(pool, device_id, day, start_ms, end_ms):
+    """
+    Helper method for loading a conversation's audio frames.
+
+    :param pool: Connection pool
+    :return: List of (ts_ms, pcm)
+    """
+    rows = await pool.fetch(
+        """SELECT ts_ms, pcm FROM audio_frames
+           WHERE device_id = $1 AND day = $2 AND ts_ms >= $3 AND ts_ms < $4""",
+        device_id, day, start_ms, end_ms)
+    return [(r["ts_ms"], r["pcm"]) for r in rows]
+
+
+async def finish_conversation(pool, device_id, day, start_ms, end_ms, status, transcript):
+    """
+    Helper method for saving a transcription job's result.
+
+    :param pool: Connection pool
+    :param status: DONE or FAILED
+    :param transcript: The text, or None
+    :return: None
+    """
+    await pool.execute(
+        """UPDATE conversations SET status = $5, transcript = $6, updated_at = now()
+           WHERE device_id = $1 AND day = $2 AND start_ms = $3 AND end_ms = $4""",
+        device_id, day, start_ms, end_ms, status, transcript)
+
+
+async def release_conversations(pool):
+    """
+    Helper method for handing back jobs a previous run was working on when it stopped.
+    Only one backend runs, so at startup nothing can really be in progress.
+
+    :param pool: Connection pool
+    :return: None
+    """
+    await pool.execute("UPDATE conversations SET status = 'PENDING' WHERE status = 'IN_PROGRESS'")
+
+
+async def find_stuck_conversations(pool, older_than_seconds, limit):
+    """
+    Helper method for finding waiting transcription jobs whose event may have been lost.
+
+    :param pool: Connection pool
+    :param older_than_seconds: How long they must have waited
+    :param limit: Most jobs to return in one go
+    :return: Records (device_id, day, start_ms, end_ms)
+    """
+    return await pool.fetch(
+        """SELECT device_id, day, start_ms, end_ms FROM conversations
+           WHERE status = 'PENDING' AND updated_at < now() - make_interval(secs => $1)
+           ORDER BY updated_at LIMIT $2""",
+        older_than_seconds, limit)
 
 
 async def read_summary(pool, device_id, day):

@@ -7,8 +7,24 @@
 from dataclasses import dataclass
 from datetime import date
 
-FRAMES = "frames"            # one Frame (frames.py) per event, valid or corrupt
-DAY_CLOSED = "day-closed"    # a device-day went quiet, so its report can be built
+FRAMES = "frames"                              # one Frame (frames.py) per event, valid or corrupt
+CONVERSATION_CLOSED = "conversation-closed"    # a conversation ended, so it can be transcribed
+TRANSCRIPT_READY = "transcript-ready"          # a conversation's transcript was saved
+DAY_CLOSED = "day-closed"                      # a device-day went quiet, so its report can be built
+
+
+@dataclass(frozen=True, slots=True)
+class ConversationClosed:
+    device_id: int
+    day: date
+    start_ms: int
+    end_ms: int
+
+
+@dataclass(frozen=True, slots=True)
+class TranscriptReady:
+    device_id: int
+    day: date
 
 
 @dataclass(frozen=True, slots=True)

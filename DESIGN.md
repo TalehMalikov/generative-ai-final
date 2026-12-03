@@ -94,13 +94,24 @@ its report.
 
 ## 5. Stage 2: transcription
 
-- Each finished conversation's audio is sent in order, with gaps filled with silence; anything
-  over 300 s is split.
-- A few requests at a time (the transcriber queues 8). On `503`, wait `Retry-After` and retry.
-- If the transcriber restarts, the conversation is still marked unfinished and is sent again;
-  the same audio always gives the same text.
-- Summary answers `202` until every transcript is in, because the validator scores the first
-  `200`.
+![Transcription](docs/diagrams/09-transcription.png)
+
+- **How audio gets there:** Processor spots a conversation ending (any frame more than 5 s past
+  the last audio) while the stream is still arriving, saves a PENDING job, and posts
+  `conversation-closed`. Transcription claims the job, loads its frames, fills lost frames with
+  silence, and sends the PCM with a `Content-Length`; anything over 300 s is split.
+- **Busy or restarting transcriber:** two workers, well under its queue of 8. On `503` they
+  wait `Retry-After`; on a dropped connection they wait and send again. The job stays claimed
+  meanwhile, and after a backend restart unfinished jobs go back to PENDING. Sending twice is
+  safe: the same audio always gives the same text.
+- **Conversations decided at day end:** Summary recomputes the conversations from all the day's
+  frames and matches them to the jobs (start and end within 1 s); any without a job gets one.
+- **Waiting for every transcript:** the validator scores the first `200`, so Summary answers
+  `202` until all are in. It never waits more than `TRANSCRIPT_WAIT_SECONDS` (7 min) after the
+  day closes; then the report is served with the missing transcripts as `null`. The backend only
+  needs the transcriber started, not healthy, so stage 2 can never stop stage 1.
+- **Tested** on the practice day: all 27 conversations were found while streaming; the validator
+  passed both stages 31 s after the stream ended (word error rate at most 0.058, limit 0.25).
 
 ## 6. Limits
 

@@ -15,8 +15,9 @@ from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
+from .conversations import conversation_spans
+
 FRAME_MS = 20                  # one audio frame covers 20 ms
-CONVERSATION_SILENCE_MS = 5000
 STEPS_RANGE = 65536            # steps is a 16-bit counter
 
 
@@ -37,7 +38,7 @@ class SensorRow:
     temperature_c: float | None
 
 
-def build_report(device_id, date, audio, sensors, duplicates, corrupt):
+def build_report(device_id, date, audio, sensors, duplicates, corrupt, transcripts=None):
     """
     Helper method for building the summary JSON of one device for one day.
 
@@ -47,6 +48,7 @@ def build_report(device_id, date, audio, sensors, duplicates, corrupt):
     :param sensors: Unique valid sensor frames of that day, as SensorRow
     :param duplicates: Audio frames received again that day
     :param corrupt: Frames with a wrong CRC that day
+    :param transcripts: Dict of (start_ms, end_ms) to text (stage 2); None leaves them null
     :return: The summary as a dict
     """
     # [0]
@@ -60,7 +62,7 @@ def build_report(device_id, date, audio, sensors, duplicates, corrupt):
             "reboots": count_reboots(audio, sensors),
             "gaps": find_gaps(audio),
         },
-        "conversations": find_conversations(audio),
+        "conversations": find_conversations(audio, transcripts),
         "sensors": {
             "heart_rate": heart_rate_stats(sensors),
             "temperature_c": temperature_stats(sensors),
@@ -99,23 +101,18 @@ def find_gaps(audio):
     return [{"start": iso_time(start), "end": iso_time(end)} for start, end in sorted(gaps)]
 
 
-def find_conversations(audio):
+def find_conversations(audio, transcripts=None):
     """
-    Helper method for finding conversations: frames in time order, split wherever two
-    neighbours are more than 5000 ms apart. A conversation ends 20 ms after its last frame.
+    Helper method for listing conversations: frames in time order, split wherever two
+    neighbours are more than 5000 ms apart (conversations.py).
 
     :param audio: Unique audio frames
+    :param transcripts: Dict of (start_ms, end_ms) to text, or None
     :return: Conversations in time order, as {"start", "end", "transcript"}
     """
-    rows = sorted(audio, key=lambda row: (row.timestamp_ms, row.boot_id, row.seq))
-    conversations = []
-    for row in rows:
-        if conversations and row.timestamp_ms - conversations[-1][1] <= CONVERSATION_SILENCE_MS:
-            conversations[-1][1] = row.timestamp_ms
-        else:
-            conversations.append([row.timestamp_ms, row.timestamp_ms])
-    return [{"start": iso_time(start), "end": iso_time(last + FRAME_MS), "transcript": None}
-            for start, last in conversations]
+    transcripts = transcripts or {}
+    return [{"start": iso_time(start), "end": iso_time(end), "transcript": transcripts.get((start, end))}
+            for start, end in conversation_spans(row.timestamp_ms for row in audio)]
 
 
 def heart_rate_stats(sensors):

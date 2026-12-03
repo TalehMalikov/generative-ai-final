@@ -1,8 +1,9 @@
 # processor.py
 #
 # Reads frames from the event bus and saves them to Postgres in batches:
-# unwraps seq, drops duplicates by identity, counts duplicates and corrupt frames.
-# Its day timer closes a device-day once the phone goes quiet and posts day-closed.
+# unwraps seq, drops duplicates by identity, counts duplicates and corrupt frames,
+# and posts conversation-closed when a conversation ends. Its day timer closes a
+# device-day once the phone goes quiet and posts day-closed.
 ##
 
 # =============================================================================
@@ -21,7 +22,7 @@ from ..rules.report import utc_day
 from ..shared import store
 from ..shared.bus import next_batch
 from ..shared.db import DB_ERRORS
-from ..shared.events import DAY_CLOSED, DayClosed
+from ..shared.events import CONVERSATION_CLOSED, DAY_CLOSED, ConversationClosed, DayClosed
 from ..shared.logs import log_event
 
 BATCH_SIZE = 1000
@@ -38,32 +39,39 @@ class BatchRows:
     received: Counter = field(default_factory=Counter)  # valid audio frames per (device, day)
     corrupt: Counter = field(default_factory=Counter)   # corrupt frames per (device, day)
     days: set = field(default_factory=set)          # every (device, day) the batch touches
+    conversations: list = field(default_factory=list)  # (device, day, start_ms, end_ms) that ended
 
 
-async def run_processor(pool, queue, unwrapper):
+async def run_processor(pool, queue, bus, unwrapper, tracker):
     """
     Main loop: takes frames in batches and saves each batch, retrying until it is saved,
     so a database outage only slows things down (backpressure) and never drops frames.
+    Conversations that ended are posted only after they are saved.
 
     :param pool: Connection pool
     :param queue: This module's queue on the frames topic
+    :param bus: EventBus, for conversation-closed
     :param unwrapper: SeqUnwrapper, already holding the saved counters
+    :param tracker: ConversationTracker
     :return: None, runs until stopped
     """
     while True:
-        rows = prepare_rows(await next_batch(queue, BATCH_SIZE), unwrapper)
+        rows = prepare_rows(await next_batch(queue, BATCH_SIZE), unwrapper, tracker)
         while error := await save_rows(pool, rows):
             log_event(log, "batch_retry", logging.WARNING, error=error)
             await asyncio.sleep(RETRY_SECONDS)
         log_event(log, "batch_saved", logging.DEBUG, audio=len(rows.audio), sensors=len(rows.sensors))
+        for device_id, day, start_ms, end_ms in rows.conversations:
+            await bus.publish(CONVERSATION_CLOSED, ConversationClosed(device_id, day, start_ms, end_ms))
 
 
-def prepare_rows(frames, unwrapper):
+def prepare_rows(frames, unwrapper, tracker):
     """
     Helper method for turning a batch of frames into database rows.
 
     :param frames: Frames from the bus, valid and corrupt
     :param unwrapper: SeqUnwrapper
+    :param tracker: ConversationTracker
     :return: BatchRows
     """
     rows = BatchRows()
@@ -75,6 +83,9 @@ def prepare_rows(frames, unwrapper):
             continue
 
         _, boot_id, _, seq = unwrapper.unwrap(frame)
+        ended = tracker.add(frame.device_id, frame.timestamp_ms, frame.type == AUDIO)
+        if ended:
+            rows.conversations.append((frame.device_id, utc_day(ended[0])) + ended)
         if frame.type == AUDIO:
             rows.audio.append((frame.device_id, boot_id, seq, frame.timestamp_ms, key[1], frame.payload))
             rows.received[key] += 1
@@ -99,6 +110,7 @@ async def save_rows(pool, rows):
         async with pool.acquire() as conn, conn.transaction():
             inserted = await store.insert_audio(conn, rows.audio)
             await store.insert_sensors(conn, rows.sensors)
+            await store.add_conversations(conn, rows.conversations)
             # [0] audio frames received but not inserted were already saved: duplicates
             await store.touch_days(conn, [
                 (device_id, day, rows.received[(device_id, day)] - inserted[(device_id, day)],
