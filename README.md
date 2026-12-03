@@ -60,3 +60,9 @@ bash scripts/test.sh e2e      # full run only
 - Linux, the unit tests can't write to `raw/`: run them as
   `HOST_UID=$(id -u) HOST_GID=$(id -g) bash scripts/test.sh`.
 - Backend logs: `docker compose logs -f backend`.
+
+## Branches
+
+- `backend`: the submitted code, also merged into `main`.
+- `kafka`: work in progress after the submission, building the distributed version
+  ([docs/diagrams](docs/diagrams/README.md)). It isn't part of the submission.
