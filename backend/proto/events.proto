@@ -1,0 +1,43 @@
+// events.proto
+//
+// The four events on Kafka, one message per topic (app/shared/events.py).
+// Field numbers are what goes on the wire: never reuse or renumber them.
+// After a change, run: bash scripts/gen-proto.sh
+//
+
+syntax = "proto3";
+
+package wearable.events;
+
+// frames: one frame from a phone, valid or corrupt (app/rules/frames.py)
+message Frame {
+  uint32 version = 1;
+  uint32 type = 2;
+  uint32 device_id = 3;
+  uint32 boot_id = 4;
+  uint32 seq = 5;
+  uint64 timestamp_ms = 6;
+  bytes payload = 7;
+  bool crc_ok = 8;
+}
+
+// conversation-closed: a conversation ended, so it can be transcribed
+message ConversationClosed {
+  uint32 device_id = 1;
+  string day = 2;       // UTC date, YYYY-MM-DD
+  int64 start_ms = 3;
+  int64 end_ms = 4;
+}
+
+// transcript-ready: a conversation's transcript was saved
+message TranscriptReady {
+  uint32 device_id = 1;
+  string day = 2;
+}
+
+// day-closed: a device-day went quiet, so its report can be built
+message DayClosed {
+  uint32 device_id = 1;
+  string day = 2;
+  int32 version = 3;    // the day's version when it closed
+}
