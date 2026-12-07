@@ -46,6 +46,12 @@ CREATE TABLE IF NOT EXISTS conversations (
     status text NOT NULL,                    -- PENDING, IN_PROGRESS, DONE or FAILED
     transcript text, updated_at timestamptz NOT NULL,
     PRIMARY KEY (device_id, day, start_ms, end_ms));
+
+-- how far the Processor has read each Kafka partition, saved in the same transaction as the frames
+CREATE TABLE IF NOT EXISTS kafka_offsets (
+    topic text, partition int,
+    next_offset bigint NOT NULL,             -- the first message not saved yet
+    PRIMARY KEY (topic, partition));
 """
 
 
