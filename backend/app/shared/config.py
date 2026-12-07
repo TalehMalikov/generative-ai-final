@@ -24,6 +24,7 @@ class Config:
     ingest_port: int
     api_port: int
     database_url: str
+    kafka_url: str
     log_level: str
     quiet_seconds: int
     scheduler_interval_seconds: int
@@ -77,6 +78,7 @@ def load_config():
         ingest_port=values["INGEST_PORT"],
         api_port=values["API_PORT"],
         database_url=os.environ.get("DATABASE_URL", "postgresql://backend:backend@postgres:5432/backend"),
+        kafka_url=os.environ.get("KAFKA_URL", "kafka:9092"),
         log_level=log_level,
         quiet_seconds=values["QUIET_SECONDS"],
         scheduler_interval_seconds=values["SCHEDULER_INTERVAL_SECONDS"],

@@ -18,6 +18,9 @@ services:
       # started, not healthy: if the transcriber cannot load, stage 1 still runs
       transcriber:
         condition: service_started
+      # Kafka is up and its topics exist
+      kafka-topics:
+        condition: service_completed_successfully
     restart: on-failure
     networks:
       - challenge
@@ -27,6 +30,7 @@ services:
       API_PORT: "${API_PORT:-8000}"
       TRANSCRIBER_URL: "${TRANSCRIBER_URL:-http://transcriber:8100}"
       DATABASE_URL: "postgresql://${POSTGRES_USER:-backend}:${POSTGRES_PASSWORD:-backend}@postgres:5432/${POSTGRES_DB:-backend}"
+      KAFKA_URL: "kafka:9092"
       LOG_LEVEL: "${LOG_LEVEL:-INFO}"
       QUIET_SECONDS: "${QUIET_SECONDS:-20}"
       SCHEDULER_INTERVAL_SECONDS: "${SCHEDULER_INTERVAL_SECONDS:-30}"

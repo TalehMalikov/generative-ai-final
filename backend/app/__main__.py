@@ -1,7 +1,7 @@
 # __main__.py
 #
-# Starts the backend in order: database, event bus and modules, the ingest port
-# for phones, then the HTTPS API. Run using: python -m app
+# Starts the backend in order: database, Kafka, event bus and modules, the ingest
+# port for phones, then the HTTPS API. Run using: python -m app
 ##
 
 # =============================================================================
@@ -26,6 +26,7 @@ from .shared import db, store
 from .shared.bus import EventBus
 from .shared.config import CERT_FILE, KEY_FILE, load_config
 from .shared.events import CONVERSATION_CLOSED, DAY_CLOSED, FRAMES, TRANSCRIPT_READY
+from .shared.kafka import start_publisher
 from .shared.logs import log_event, setup_logging
 
 log = logging.getLogger("main")
@@ -140,6 +141,11 @@ async def main():
     if error:
         stop(error)
 
+    # connect to Kafka
+    error, kafka = await start_publisher(cfg.kafka_url)
+    if error:
+        stop(error)
+
     # create the HTTPS server
     error, https_server = create_https_server(cfg)
     if error:
@@ -149,7 +155,7 @@ async def main():
     bus, tasks, failed = start_modules(pool, cfg, unwrapper, https_server)
 
     # open the ingest port for phones
-    error, ingest_server = await ingest.start_ingest_server(cfg.ingest_port, bus)
+    error, ingest_server = await ingest.start_ingest_server(cfg.ingest_port, bus, kafka)
     if error:
         stop(error)
 
@@ -158,6 +164,7 @@ async def main():
     log_event(log, "api_starting", port=cfg.api_port)
     await https_server.serve()
     ingest_server.close()
+    await kafka.stop()
     if failed:
         stop(f"module failed: {', '.join(failed)}")
     await pool.close()
