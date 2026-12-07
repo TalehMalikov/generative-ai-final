@@ -95,20 +95,22 @@ class KafkaReader:
         A message that cannot be decoded is logged and skipped, so it cannot block the topic.
 
         :param max_size: Largest batch
-        :return: List of events
+        :return: List of events, and dict of partition to the next offset to read after them
         """
-        batch = []
+        batch, offsets = [], {}
         while not batch:
             # [2] records grouped by partition, each partition's in order
             records = await self.consumer.getmany(timeout_ms=POLL_MS, max_records=max_size)
             for record in itertools.chain.from_iterable(records.values()):
+                # skipped messages move the offset too, so they are not read again
+                offsets[record.partition] = record.offset + 1
                 error, event = decode(self.topic, record.value)
                 if error:
                     log_event(log, "kafka_bad_message", logging.ERROR, error=error,
                               partition=record.partition, offset=record.offset)
                     continue
                 batch.append(event)
-        return batch
+        return batch, offsets
 
     async def stop(self):
         """

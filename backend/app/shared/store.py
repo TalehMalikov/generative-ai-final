@@ -132,6 +132,25 @@ async def touch_days(conn, rows):
         rows)
 
 
+async def save_offsets(conn, topic, offsets):
+    """
+    Helper method for saving how far a Kafka topic has been read. Run in the same
+    transaction as the frames, so frames and offsets are saved together or not at all.
+
+    :param conn: Connection inside a transaction
+    :param topic: Topic name, e.g. events.FRAMES
+    :param offsets: Dict of partition to the next offset to read
+    :return: None
+    """
+    if not offsets:
+        return
+    # [0]
+    await conn.executemany(
+        """INSERT INTO kafka_offsets (topic, partition, next_offset) VALUES ($1, $2, $3)
+           ON CONFLICT (topic, partition) DO UPDATE SET next_offset = EXCLUDED.next_offset""",
+        [(topic, partition, offset) for partition, offset in offsets.items()])
+
+
 async def close_quiet_days(pool, quiet_seconds):
     """
     Helper method for closing every open day whose phone has sent nothing for quiet_seconds.

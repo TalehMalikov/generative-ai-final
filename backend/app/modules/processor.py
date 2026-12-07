@@ -22,7 +22,7 @@ from ..rules.report import utc_day
 from ..shared import store
 from ..shared.bus import next_batch
 from ..shared.db import DB_ERRORS
-from ..shared.events import CONVERSATION_CLOSED, DAY_CLOSED, ConversationClosed, DayClosed
+from ..shared.events import CONVERSATION_CLOSED, DAY_CLOSED, FRAMES, ConversationClosed, DayClosed
 from ..shared.logs import log_event
 
 BATCH_SIZE = 1000
@@ -40,6 +40,7 @@ class BatchRows:
     corrupt: Counter = field(default_factory=Counter)   # corrupt frames per (device, day)
     days: set = field(default_factory=set)          # every (device, day) the batch touches
     conversations: list = field(default_factory=list)  # (device, day, start_ms, end_ms) that ended
+    offsets: dict = field(default_factory=dict)     # Kafka partition -> next offset, saved with the batch
 
 
 async def run_processor(pool, queue, bus, unwrapper, tracker):
@@ -99,7 +100,8 @@ def prepare_rows(frames, unwrapper, tracker):
 async def save_rows(pool, rows):
     """
     Helper method for saving one batch in a single transaction: frames first, then the
-    device-day counters, so a crash never leaves counters without their frames.
+    device-day counters, then the Kafka offsets. A crash saves all of them or none, so a
+    batch is never counted twice and never lost.
 
     :param pool: Connection pool
     :param rows: BatchRows
@@ -116,6 +118,7 @@ async def save_rows(pool, rows):
                 (device_id, day, rows.received[(device_id, day)] - inserted[(device_id, day)],
                  rows.corrupt[(device_id, day)])
                 for device_id, day in rows.days])
+            await store.save_offsets(conn, FRAMES, rows.offsets)
         return None
     except DB_ERRORS as e:
         return f"batch save error: {e}"

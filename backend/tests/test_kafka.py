@@ -2,15 +2,19 @@
 #
 # Tests for the Kafka publisher and reader with a fake producer and consumer, so no
 # broker is needed: events go out as protobuf keyed by device, a lost event is logged,
-# and the reader hands back decoded batches, skipping messages it cannot decode.
+# the reader hands back decoded batches with their offsets, and the Processor saves
+# those offsets in the same transaction as the frames.
 # Run using: python -m pytest  (from backend/)
 ##
 
 import asyncio
 import logging
+from collections import Counter
+from contextlib import asynccontextmanager
 from datetime import date
 from types import SimpleNamespace
 
+from app.modules import processor
 from app.rules.frames import AUDIO, Frame
 from app.shared.codec import decode, encode
 from app.shared.events import DAY_CLOSED, FRAMES, DayClosed
@@ -66,8 +70,8 @@ class FakeConsumer:
         return self.reads.pop(0)
 
 
-def record(value, offset):
-    return SimpleNamespace(value=value, partition=0, offset=offset)
+def record(value, partition, offset):
+    return SimpleNamespace(value=value, partition=partition, offset=offset)
 
 
 def frame(seq):
@@ -77,18 +81,75 @@ def frame(seq):
 def test_reader_waits_through_empty_reads_and_keeps_partition_order():
     consumer = FakeConsumer([
         {},
-        {"p0": [record(encode(frame(1)), 0), record(encode(frame(2)), 1)],
-         "p2": [record(encode(frame(9)), 0)]},
+        {"p0": [record(encode(frame(1)), 0, 40), record(encode(frame(2)), 0, 41)],
+         "p2": [record(encode(frame(9)), 2, 7)]},
     ])
-    batch = asyncio.run(KafkaReader(consumer, FRAMES).next_batch(1000))
+    batch, offsets = asyncio.run(KafkaReader(consumer, FRAMES).next_batch(1000))
     assert batch == [frame(1), frame(2), frame(9)]
+    assert offsets == {0: 42, 2: 8}
 
 
 def test_reader_skips_and_logs_a_message_it_cannot_decode(caplog):
-    consumer = FakeConsumer([{"p0": [record(bytes([255, 255, 255]), 0), record(encode(frame(1)), 1)]}])
+    consumer = FakeConsumer([
+        {"p0": [record(bytes([255, 255, 255]), 0, 5)]},
+        {"p0": [record(encode(frame(1)), 0, 6)]},
+    ])
     with caplog.at_level(logging.ERROR, logger="kafka"):
-        batch = asyncio.run(KafkaReader(consumer, FRAMES).next_batch(1000))
+        batch, offsets = asyncio.run(KafkaReader(consumer, FRAMES).next_batch(1000))
     assert batch == [frame(1)]
+    assert offsets == {0: 7}
     assert "kafka_bad_message" in caplog.text
+
+
+class FakePool:
+    """
+    Stands in for the asyncpg pool: its one connection knows whether it is inside a transaction.
+    """
+
+    def __init__(self):
+        self.conn = SimpleNamespace(in_transaction=False, transaction=self.transaction)
+
+    @asynccontextmanager
+    async def acquire(self):
+        yield self.conn
+
+    @asynccontextmanager
+    async def transaction(self):
+        self.conn.in_transaction = True
+        yield
+        self.conn.in_transaction = False
+
+
+def test_offsets_are_saved_in_the_same_transaction_as_the_frames(monkeypatch):
+    saved = []
+
+    async def no_rows(conn, rows):
+        return Counter()
+
+    async def save_offsets(conn, topic, offsets):
+        saved.append((topic, offsets, conn.in_transaction))
+
+    for name in ("insert_audio", "insert_sensors", "add_conversations", "touch_days"):
+        monkeypatch.setattr(processor.store, name, no_rows)
+    monkeypatch.setattr(processor.store, "save_offsets", save_offsets)
+
+    rows = processor.BatchRows(offsets={0: 42, 2: 8})
+    assert asyncio.run(processor.save_rows(FakePool(), rows)) is None
+    assert saved == [(FRAMES, {0: 42, 2: 8}, True)]
+
+
+def test_failed_offset_save_fails_the_whole_batch(monkeypatch):
+    async def no_rows(conn, rows):
+        return Counter()
+
+    async def database_down(conn, topic, offsets):
+        raise OSError("database is down")
+
+    for name in ("insert_audio", "insert_sensors", "add_conversations", "touch_days"):
+        monkeypatch.setattr(processor.store, name, no_rows)
+    monkeypatch.setattr(processor.store, "save_offsets", database_down)
+
+    # an error here makes run_processor retry the batch, frames and offsets together
+    assert asyncio.run(processor.save_rows(FakePool(), processor.BatchRows(offsets={0: 42})))
 
 ### EOF
