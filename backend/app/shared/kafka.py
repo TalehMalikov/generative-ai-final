@@ -3,6 +3,7 @@
 # The Kafka side of the event bus. KafkaPublisher has the same publish(topic, event)
 # as EventBus, so a module posts to either one the same way. Events go out as
 # protobuf (codec.py), keyed by device, so one device's events stay in order.
+# KafkaReader reads them back in batches, like bus.next_batch.
 ##
 
 # =============================================================================
@@ -11,13 +12,16 @@
 # [0] aiokafka producer: https://aiokafka.readthedocs.io/en/stable/producer.html
 # [1] Kafka producer settings (acks, enable.idempotence, batch.size, linger.ms):
 #     https://kafka.apache.org/documentation/#producerconfigs
+# [2] aiokafka consumer, getmany and manual commits:
+#     https://aiokafka.readthedocs.io/en/stable/consumer.html
 
+import itertools
 import logging
 
-from aiokafka import AIOKafkaProducer
+from aiokafka import AIOKafkaConsumer, AIOKafkaProducer
 from aiokafka.errors import KafkaError
 
-from .codec import encode, key_of
+from .codec import decode, encode, key_of
 from .logs import log_event
 
 KAFKA_ERRORS = (KafkaError,)
@@ -26,6 +30,8 @@ KAFKA_ERRORS = (KafkaError,)
 MAX_BATCH_BYTES = 256 * 1024
 # wait up to 5 ms to fill a batch: fewer, bigger requests to the broker
 LINGER_MS = 5
+# how long one read waits for events before asking again
+POLL_MS = 1000
 
 log = logging.getLogger("kafka")
 
@@ -73,6 +79,64 @@ async def start_publisher(url):
         return None, KafkaPublisher(producer)
     except KafkaError as e:
         await producer.stop()
+        return f"cannot connect to kafka at {url}: {e}", None
+
+
+class KafkaReader:
+
+    def __init__(self, consumer, topic):
+        self.consumer = consumer
+        self.topic = topic
+
+    async def next_batch(self, max_size):
+        """
+        Helper method for taking a batch, like bus.next_batch: waits for at least one event,
+        then takes whatever else has already arrived, up to max_size.
+        A message that cannot be decoded is logged and skipped, so it cannot block the topic.
+
+        :param max_size: Largest batch
+        :return: List of events
+        """
+        batch = []
+        while not batch:
+            # [2] records grouped by partition, each partition's in order
+            records = await self.consumer.getmany(timeout_ms=POLL_MS, max_records=max_size)
+            for record in itertools.chain.from_iterable(records.values()):
+                error, event = decode(self.topic, record.value)
+                if error:
+                    log_event(log, "kafka_bad_message", logging.ERROR, error=error,
+                              partition=record.partition, offset=record.offset)
+                    continue
+                batch.append(event)
+        return batch
+
+    async def stop(self):
+        """
+        Helper method for leaving the consumer group and disconnecting.
+
+        :return: None
+        """
+        await self.consumer.stop()
+
+
+async def start_reader(url, topic, group):
+    """
+    Helper method for connecting a consumer to one Kafka topic.
+
+    :param url: Kafka address, e.g. kafka:9092
+    :param topic: Topic to read, e.g. events.FRAMES
+    :param group: Consumer group: readers in one group share the topic's partitions
+    :return: Either error message in case of failure or the KafkaReader in case of success.
+    """
+    # [2] no auto commit: we commit only once the events are saved;
+    # earliest: a new group starts from the oldest event, not only from new ones
+    consumer = AIOKafkaConsumer(topic, bootstrap_servers=url, group_id=group,
+                                enable_auto_commit=False, auto_offset_reset="earliest")
+    try:
+        await consumer.start()
+        return None, KafkaReader(consumer, topic)
+    except KafkaError as e:
+        await consumer.stop()
         return f"cannot connect to kafka at {url}: {e}", None
 
 
