@@ -1,6 +1,7 @@
 # api.py
 #
-# The HTTPS API: the health check and the summary, by GET and POST.
+# The API: the health check and the summary, by GET and POST. Plain HTTP here;
+# callers reach it over HTTPS through the gateway, which ends TLS.
 # Both forms of the summary give the same status codes and the same body.
 ##
 
@@ -35,7 +36,7 @@ log = logging.getLogger("api")
 async def health():
     """
     The endpoint for the health check.
-    The API starts only after Postgres and the ingest port are ready, so "ok" means ready.
+    The gateway opens only once Ingest and the API are healthy, so "ok" through it means ready.
     """
     # [0]
     return {"status": "ok"}

@@ -14,4 +14,5 @@ COPY app ./app
 RUN useradd --system --uid 10001 app
 USER app
 
-CMD ["python", "-m", "app"]
+# Which service runs is the argument, e.g. processor (compose.yaml sets it).
+ENTRYPOINT ["python", "-m", "app"]

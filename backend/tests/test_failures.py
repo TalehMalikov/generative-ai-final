@@ -1,8 +1,8 @@
 # test_failures.py
 #
 # Tests for what happens when something outside our code fails: the transcriber
-# dying mid-answer, Postgres going away during a transcription, and a device_id
-# too big for any frame header.
+# dying mid-answer, Postgres going away during a transcription, a device_id
+# too big for any frame header, and a service's main loop failing.
 ##
 
 import asyncio
@@ -11,6 +11,7 @@ import json
 from datetime import date
 from types import SimpleNamespace
 
+from app.__main__ import run_until_stopped
 from app.modules import api, transcription
 from app.shared.events import ConversationClosed
 
@@ -92,5 +93,25 @@ def test_database_down_is_unavailable(monkeypatch):
     monkeypatch.setattr(api.store, "read_summary", down)
     response = asyncio.run(api.answer(fake_request(), 1, "2026-03-14"))
     assert response.status_code == 503
+
+
+def test_failed_main_loop_stops_the_whole_service():
+    cancelled = []
+
+    async def fails():
+        raise OSError("kafka is gone")
+
+    async def runs_until_cancelled():
+        try:
+            await asyncio.sleep(3600)
+        except asyncio.CancelledError:
+            cancelled.append(True)
+            raise
+
+    # the service exits, so Docker restarts it with every loop fresh
+    failed = asyncio.run(run_until_stopped([("summary_days", fails()),
+                                            ("summary_transcripts", runs_until_cancelled())]))
+    assert failed == ["summary_days"]
+    assert cancelled == [True]
 
 ### EOF

@@ -36,7 +36,7 @@ end_to_end() {
     step "Checking the results"
     docker compose run --rm validator
 
-    step "Done. The backend is still running: docker compose logs backend. Stop it: docker compose down -v"
+    step "Done. The backend is still running: docker compose logs (one service: docker compose logs processor). Stop it: docker compose down -v"
 }
 
 case "${1:-all}" in

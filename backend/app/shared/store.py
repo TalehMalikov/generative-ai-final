@@ -325,7 +325,7 @@ async def finish_conversation(pool, device_id, day, start_ms, end_ms, status, tr
 async def release_conversations(pool):
     """
     Helper method for handing back jobs a previous run was working on when it stopped.
-    Only one backend runs, so at startup nothing can really be in progress.
+    Only one Transcription service runs, so at its startup nothing can really be in progress.
 
     :param pool: Connection pool
     :return: None

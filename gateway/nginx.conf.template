@@ -1,0 +1,66 @@
+# nginx.conf.template
+#
+# The gateway in front of the backend services, reached as "backend": it ends TLS
+# for the API and passes the phones' raw TCP straight on to Ingest. The nginx image
+# fills in ${INGEST_PORT} and ${API_PORT} and writes this out as /etc/nginx/nginx.conf.
+##
+
+# =============================================================================
+# REFERENCES
+# =============================================================================
+# [0] nginx image, templates and NGINX_ENVSUBST_OUTPUT_DIR: https://hub.docker.com/_/nginx
+# [1] TCP proxying (stream): https://nginx.org/en/docs/stream/ngx_stream_proxy_module.html
+# [2] upstream "resolve", so a restarted or scaled service is found again:
+#     https://nginx.org/en/docs/http/ngx_http_upstream_module.html#resolve
+# [3] docs/challenge/CONTRACT.md, Ports: HTTPS with TLS 1.2 or later
+
+worker_processes auto;
+
+events {
+    worker_connections 4096;
+}
+
+# phones: raw TCP, passed on to Ingest untouched
+stream {
+    # Docker's DNS: re-asked every 10 s, so new or restarted Ingest containers are found
+    resolver 127.0.0.11 valid=10s;
+
+    # [2]
+    upstream ingest {
+        zone ingest 64k;
+        server ingest:${INGEST_PORT} resolve;
+    }
+
+    server {
+        # [1]
+        listen ${INGEST_PORT};
+        proxy_pass ingest;
+        # a phone that goes quiet for a while is not cut off
+        proxy_timeout 1h;
+    }
+}
+
+# the API: HTTPS here, plain HTTP on to the API service
+http {
+    access_log off;
+    resolver 127.0.0.11 valid=10s;
+
+    upstream api {
+        zone api 64k;
+        server api:${API_PORT} resolve;
+    }
+
+    server {
+        # [3]
+        listen ${API_PORT} ssl;
+        ssl_certificate     /certs/server.pem;
+        ssl_certificate_key /certs/server-key.pem;
+        ssl_protocols       TLSv1.2 TLSv1.3;
+
+        location / {
+            proxy_pass http://api;
+        }
+    }
+}
+
+### EOF

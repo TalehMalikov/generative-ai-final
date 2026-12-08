@@ -14,10 +14,6 @@ from dataclasses import dataclass
 
 LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
 
-# compose.yaml mounts certs/ here
-CERT_FILE = "/certs/server.pem"
-KEY_FILE = "/certs/server-key.pem"
-
 
 @dataclass(frozen=True)
 class Config:
