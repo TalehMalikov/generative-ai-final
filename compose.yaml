@@ -75,6 +75,10 @@ services:
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
       # topics are created on purpose by kafka-topics, never by a typo
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      # events kept on a volume, so they live and die with the offsets saved in Postgres
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    volumes:
+      - kafkadata:/var/lib/kafka/data
     healthcheck:
       test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null"]
       interval: 5s
@@ -102,3 +106,4 @@ services:
 
 volumes:
   pgdata:
+  kafkadata:

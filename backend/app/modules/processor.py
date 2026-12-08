@@ -1,6 +1,6 @@
 # processor.py
 #
-# Reads frames from the event bus and saves them to Postgres in batches:
+# Reads frames from Kafka and saves them to Postgres in batches, with their offsets:
 # unwraps seq, drops duplicates by identity, counts duplicates and corrupt frames,
 # and posts conversation-closed when a conversation ends. Its day timer closes a
 # device-day once the phone goes quiet and posts day-closed.
@@ -20,7 +20,6 @@ from dataclasses import dataclass, field
 from ..rules.frames import AUDIO, decode_sensor
 from ..rules.report import utc_day
 from ..shared import store
-from ..shared.bus import next_batch
 from ..shared.db import DB_ERRORS
 from ..shared.events import CONVERSATION_CLOSED, DAY_CLOSED, FRAMES, ConversationClosed, DayClosed
 from ..shared.logs import log_event
@@ -43,21 +42,23 @@ class BatchRows:
     offsets: dict = field(default_factory=dict)     # Kafka partition -> next offset, saved with the batch
 
 
-async def run_processor(pool, queue, bus, unwrapper, tracker):
+async def run_processor(pool, reader, bus, unwrapper, tracker):
     """
-    Main loop: takes frames in batches and saves each batch, retrying until it is saved,
-    so a database outage only slows things down (backpressure) and never drops frames.
-    Conversations that ended are posted only after they are saved.
+    Main loop: takes frames from Kafka in batches and saves each batch with its offsets,
+    retrying until it is saved, so a database outage only makes the Processor fall behind
+    in Kafka and never drops frames. Conversations that ended are posted only after they are saved.
 
     :param pool: Connection pool
-    :param queue: This module's queue on the frames topic
+    :param reader: KafkaReader on the frames topic
     :param bus: EventBus, for conversation-closed
     :param unwrapper: SeqUnwrapper, already holding the saved counters
     :param tracker: ConversationTracker
     :return: None, runs until stopped
     """
     while True:
-        rows = prepare_rows(await next_batch(queue, BATCH_SIZE), unwrapper, tracker)
+        frames, offsets = await reader.next_batch(BATCH_SIZE)
+        rows = prepare_rows(frames, unwrapper, tracker)
+        rows.offsets = offsets
         while error := await save_rows(pool, rows):
             log_event(log, "batch_retry", logging.WARNING, error=error)
             await asyncio.sleep(RETRY_SECONDS)

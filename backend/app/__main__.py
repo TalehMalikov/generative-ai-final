@@ -1,6 +1,6 @@
 # __main__.py
 #
-# Starts the backend in order: database, Kafka, event bus and modules, the ingest
+# Starts the backend in order: database, Kafka, modules, the ingest
 # port for phones, then the HTTPS API. Run using: python -m app
 ##
 
@@ -13,6 +13,7 @@
 # [3] asyncio tasks: https://docs.python.org/3/library/asyncio-task.html#creating-tasks
 
 import asyncio
+import functools
 import logging
 import ssl
 import sys
@@ -26,7 +27,7 @@ from .shared import db, store
 from .shared.bus import EventBus
 from .shared.config import CERT_FILE, KEY_FILE, load_config
 from .shared.events import CONVERSATION_CLOSED, DAY_CLOSED, FRAMES, TRANSCRIPT_READY
-from .shared.kafka import start_publisher
+from .shared.kafka import start_publisher, start_reader
 from .shared.logs import log_event, setup_logging
 
 log = logging.getLogger("main")
@@ -70,20 +71,21 @@ def create_https_server(cfg):
         return f"cannot load TLS certificate {CERT_FILE}: {e}", None
 
 
-def start_modules(pool, cfg, unwrapper, https_server):
+def start_modules(pool, cfg, unwrapper, frames_reader, https_server):
     """
-    Helper method for starting every module as a background task on one event bus.
-    Every subscription is made before anything publishes, so no event is missed.
+    Helper method for starting every module as a background task. The Processor reads
+    frames from Kafka; the other topics are still on the in-memory event bus, where every
+    subscription is made before anything publishes, so no event is missed.
     If a module crashes, the backend stops and Docker restarts it.
 
     :param pool: Connection pool
     :param cfg: Backend settings
     :param unwrapper: SeqUnwrapper
+    :param frames_reader: KafkaReader on the frames topic, for the Processor
     :param https_server: The HTTPS server, stopped if a module crashes
     :return: (the EventBus, the running tasks, a list that collects failed module names)
     """
     bus = EventBus()
-    frames_queue = bus.subscribe(FRAMES)
     conversations_queue = bus.subscribe(CONVERSATION_CLOSED)
     transcripts_queue = bus.subscribe(TRANSCRIPT_READY)
     days_queue = bus.subscribe(DAY_CLOSED)
@@ -98,7 +100,7 @@ def start_modules(pool, cfg, unwrapper, https_server):
 
     # [3] keep a reference to each task, or it may be garbage-collected while running
     for name, coro in (
-            ("processor", processor.run_processor(pool, frames_queue, bus, unwrapper, ConversationTracker())),
+            ("processor", processor.run_processor(pool, frames_reader, bus, unwrapper, ConversationTracker())),
             ("day_timer", processor.run_day_timer(pool, bus, cfg.quiet_seconds)),
             ("transcription", transcription.run_transcription(pool, conversations_queue, bus, cfg.transcriber_url)),
             ("summary_days", summary.run_on_day_closed(pool, days_queue, bus, wait)),
@@ -141,8 +143,12 @@ async def main():
     if error:
         stop(error)
 
-    # connect to Kafka
+    # connect to Kafka: Ingest posts frames, the Processor reads them from its saved offsets
     error, kafka = await start_publisher(cfg.kafka_url)
+    if error:
+        stop(error)
+    error, frames_reader = await start_reader(cfg.kafka_url, FRAMES, "processor",
+                                              functools.partial(processor.load_saved_offsets, pool))
     if error:
         stop(error)
 
@@ -151,11 +157,11 @@ async def main():
     if error:
         stop(error)
 
-    # start the modules on the event bus
-    bus, tasks, failed = start_modules(pool, cfg, unwrapper, https_server)
+    # start the modules
+    bus, tasks, failed = start_modules(pool, cfg, unwrapper, frames_reader, https_server)
 
     # open the ingest port for phones
-    error, ingest_server = await ingest.start_ingest_server(cfg.ingest_port, bus, kafka)
+    error, ingest_server = await ingest.start_ingest_server(cfg.ingest_port, kafka)
     if error:
         stop(error)
 
@@ -164,7 +170,13 @@ async def main():
     log_event(log, "api_starting", port=cfg.api_port)
     await https_server.serve()
     ingest_server.close()
+    # stop the modules first, so none is left reading a closed Kafka reader;
+    # a batch cut off mid-save is rolled back, frames and offsets together
+    for task in tasks:
+        task.cancel()
     await kafka.stop()
+    # leave the consumer group now, so a restarted Processor gets the partitions at once
+    await frames_reader.stop()
     if failed:
         stop(f"module failed: {', '.join(failed)}")
     await pool.close()
