@@ -3,7 +3,8 @@
 # Tests for the Kafka publisher and reader with a fake producer and consumer, so no
 # broker is needed: events go out as protobuf keyed by device, a lost event is logged,
 # the reader hands back decoded batches with their offsets, the Processor saves those
-# offsets in the same transaction as the frames, and a restart goes on from them.
+# offsets in the same transaction as the frames, a restart goes on from them, and
+# readers whose work is safe to repeat commit their offsets to Kafka after the work.
 # Run using: python -m pytest  (from backend/)
 ##
 
@@ -14,13 +15,15 @@ from contextlib import asynccontextmanager
 from datetime import date
 from types import SimpleNamespace
 
+import pytest
 from aiokafka import TopicPartition
+from aiokafka.errors import CommitFailedError
 
 from app.modules import processor
 from app.rules.frames import AUDIO, Frame
 from app.shared.codec import decode, encode
 from app.shared.events import DAY_CLOSED, FRAMES, DayClosed
-from app.shared.kafka import KafkaPublisher, KafkaReader, SeekToSaved, log_failed_delivery
+from app.shared.kafka import KafkaPublisher, KafkaReader, SeekToSaved, log_failed_delivery, run_consumer
 
 
 class FakeProducer:
@@ -181,5 +184,87 @@ def test_saved_offsets_are_retried_until_postgres_answers(monkeypatch):
     monkeypatch.setattr(processor.store, "load_offsets", flaky)
     assert asyncio.run(processor.load_saved_offsets(None)) == {0: 42}
     assert calls == [FRAMES, FRAMES]
+
+
+def test_commit_tells_kafka_the_events_are_handled():
+    commits = []
+
+    async def commit():
+        commits.append(True)
+
+    reader = KafkaReader(SimpleNamespace(commit=commit), DAY_CLOSED)
+    assert asyncio.run(reader.commit()) is None
+    assert commits == [True]
+
+
+def test_refused_commit_is_an_error_not_a_crash():
+    async def commit():
+        # what Kafka says when the partition moved to another reader meanwhile
+        raise CommitFailedError("group rebalanced")
+
+    reader = KafkaReader(SimpleNamespace(commit=commit), DAY_CLOSED)
+    assert "kafka commit failed" in asyncio.run(reader.commit())
+
+class StopLoop(Exception):
+    pass
+
+
+class FakeReader:
+    """
+    Stands in for a KafkaReader with its offsets in Kafka: hands out prepared batches,
+    notes each commit in the log, and ends the loop when it runs out.
+    """
+
+    def __init__(self, batches, commit_error=None):
+        self.batches = list(batches)
+        self.commit_error = commit_error
+        self.log = []
+
+    async def next_batch(self, max_size):
+        if not self.batches:
+            raise StopLoop
+        return self.batches.pop(0), {}
+
+    async def commit(self):
+        self.log.append("commit")
+        return self.commit_error
+
+
+def test_consumer_handles_a_batch_side_by_side_then_commits():
+    reader = FakeReader([["a", "b"], ["c"]])
+
+    async def handle(event):
+        reader.log.append(f"start {event}")
+        await asyncio.sleep(0)
+        reader.log.append(f"end {event}")
+
+    with pytest.raises(StopLoop):
+        asyncio.run(run_consumer(reader, 2, handle))
+    assert reader.log == ["start a", "start b", "end a", "end b", "commit", "start c", "end c", "commit"]
+
+
+def test_refused_commit_is_logged_and_the_loop_goes_on(caplog):
+    reader = FakeReader([["a"], ["b"]], commit_error="kafka commit failed: group rebalanced")
+    handled = []
+
+    async def handle(event):
+        handled.append(event)
+
+    with caplog.at_level(logging.WARNING, logger="kafka"), pytest.raises(StopLoop):
+        asyncio.run(run_consumer(reader, 1, handle))
+    assert handled == ["a", "b"]
+    assert "kafka_commit_failed" in caplog.text
+
+
+def test_failed_event_is_not_committed():
+    reader = FakeReader([["a"]])
+
+    async def handle(event):
+        raise OSError("transcriber gone")
+
+    # the module crashes, Docker restarts it, and the event is read again
+    with pytest.raises(OSError):
+        asyncio.run(run_consumer(reader, 1, handle))
+    assert reader.log == []
 
 ### EOF

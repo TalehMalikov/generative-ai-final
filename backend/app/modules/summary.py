@@ -1,7 +1,7 @@
 # summary.py
 #
 # Builds a device-day's report once the day is closed and every conversation has
-# its transcript. Runs on day-closed and on every transcript-ready. The day is
+# its transcript. Runs on day-closed and on every transcript-ready, read from Kafka. The day is
 # locked while its report is built, and the API serves a report only if it was
 # built from the day's current version.
 ##
@@ -20,40 +20,39 @@ from ..rules.report import build_report
 from ..shared import store
 from ..shared.db import DB_ERRORS
 from ..shared.events import CONVERSATION_CLOSED, ConversationClosed
+from ..shared.kafka import run_consumer
 from ..shared.logs import log_event
 
 log = logging.getLogger("summary")
 
 
-async def run_on_day_closed(pool, queue, bus, wait_seconds):
+async def run_on_day_closed(pool, reader, bus, wait_seconds):
     """
-    Main loop: tries to build a report for every day-closed event.
+    Main loop: tries to build a report for every day-closed event, one at a time.
     A failure is only logged: the Scheduler posts day-closed again later.
 
     :param pool: Connection pool
-    :param queue: This module's queue on the day-closed topic
-    :param bus: EventBus, for conversation-closed
+    :param reader: KafkaReader on the day-closed topic
+    :param bus: KafkaPublisher, for conversation-closed
     :param wait_seconds: How long after closing to wait for transcripts
     :return: None, runs until stopped
     """
-    while True:
-        event = await queue.get()
-        await try_report(pool, bus, event.device_id, event.day, event.version, wait_seconds)
+    await run_consumer(reader, 1, lambda event: try_report(
+        pool, bus, event.device_id, event.day, event.version, wait_seconds))
 
 
-async def run_on_transcript_ready(pool, queue, bus, wait_seconds):
+async def run_on_transcript_ready(pool, reader, bus, wait_seconds):
     """
     Main loop: tries again for a closed day each time one of its transcripts is saved.
 
     :param pool: Connection pool
-    :param queue: This module's queue on the transcript-ready topic
-    :param bus: EventBus
+    :param reader: KafkaReader on the transcript-ready topic
+    :param bus: KafkaPublisher, for conversation-closed
     :param wait_seconds: How long after closing to wait for transcripts
     :return: None, runs until stopped
     """
-    while True:
-        event = await queue.get()
-        await try_report(pool, bus, event.device_id, event.day, None, wait_seconds)
+    await run_consumer(reader, 1, lambda event: try_report(
+        pool, bus, event.device_id, event.day, None, wait_seconds))
 
 
 async def try_report(pool, bus, device_id, day, version, wait_seconds):

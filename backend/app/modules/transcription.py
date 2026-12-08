@@ -1,8 +1,8 @@
 # transcription.py
 #
-# Reads conversation-closed events, sends each conversation's audio to the
-# provided transcriber, saves the text, and posts transcript-ready.
-# A few workers at a time; busy or restarting transcribers are waited out.
+# Reads conversation-closed events from Kafka, sends each conversation's audio to
+# the provided transcriber, saves the text, and posts transcript-ready.
+# A few at a time; busy or restarting transcribers are waited out.
 ##
 
 # =============================================================================
@@ -14,6 +14,7 @@
 # [3] asyncio.to_thread: https://docs.python.org/3/library/asyncio-task.html#asyncio.to_thread
 
 import asyncio
+import functools
 import http.client
 import json
 import logging
@@ -24,9 +25,10 @@ from ..rules.audio import build_pcm, split_pcm
 from ..shared import store
 from ..shared.db import DB_ERRORS
 from ..shared.events import TRANSCRIPT_READY, TranscriptReady
+from ..shared.kafka import run_consumer
 from ..shared.logs import log_event
 
-WORKERS = 2                     # keeps the transcriber busy, well under its queue of 8 [1]
+WORKERS = 2                     # side by side: keeps the transcriber busy, well under its queue of 8 [1]
 REQUEST_TIMEOUT_SECONDS = 900   # an accepted request is always answered, but may wait minutes
 RETRY_SECONDS = 2
 MAX_MODEL_FAILURES = 3
@@ -34,25 +36,18 @@ MAX_MODEL_FAILURES = 3
 log = logging.getLogger("transcription")
 
 
-async def run_transcription(pool, queue, bus, url):
+async def run_transcription(pool, reader, bus, url):
     """
-    Main loop: runs a few workers that take conversation-closed events from one queue.
+    Main loop: takes conversation-closed events from Kafka, WORKERS at a time, transcribes
+    them side by side, and commits once all are done. A repeat is harmless: a job is claimed once.
 
     :param pool: Connection pool
-    :param queue: This module's queue on the conversation-closed topic
-    :param bus: EventBus, for transcript-ready
+    :param reader: KafkaReader on the conversation-closed topic
+    :param bus: KafkaPublisher, for transcript-ready
     :param url: The transcriber's address, e.g. http://transcriber:8100
     :return: None, runs until stopped
     """
-    await asyncio.gather(*(run_worker(pool, queue, bus, url) for _ in range(WORKERS)))
-
-
-async def run_worker(pool, queue, bus, url):
-    """
-    One worker: transcribes one conversation at a time, forever.
-    """
-    while True:
-        await transcribe_conversation(pool, bus, url, await queue.get())
+    await run_consumer(reader, WORKERS, functools.partial(transcribe_conversation, pool, bus, url))
 
 
 async def transcribe_conversation(pool, bus, url, event):
@@ -60,7 +55,7 @@ async def transcribe_conversation(pool, bus, url, event):
     Helper method for transcribing one conversation from start to end.
 
     :param pool: Connection pool
-    :param bus: EventBus
+    :param bus: KafkaPublisher
     :param url: The transcriber's address
     :param event: ConversationClosed
     :return: None, once the job is finished or another worker has it

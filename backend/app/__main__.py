@@ -24,7 +24,6 @@ from .modules import api, ingest, processor, scheduler, summary, transcription
 from .rules.conversations import ConversationTracker
 from .rules.repair import SeqUnwrapper
 from .shared import db, store
-from .shared.bus import EventBus
 from .shared.config import CERT_FILE, KEY_FILE, load_config
 from .shared.events import CONVERSATION_CLOSED, DAY_CLOSED, FRAMES, TRANSCRIPT_READY
 from .shared.kafka import start_publisher, start_reader
@@ -71,24 +70,41 @@ def create_https_server(cfg):
         return f"cannot load TLS certificate {CERT_FILE}: {e}", None
 
 
-def start_modules(pool, cfg, unwrapper, frames_reader, https_server):
+async def start_readers(cfg, pool):
     """
-    Helper method for starting every module as a background task. The Processor reads
-    frames from Kafka; the other topics are still on the in-memory event bus, where every
-    subscription is made before anything publishes, so no event is missed.
+    Helper method for connecting one Kafka reader per module and topic. Each module is its
+    own consumer group, so each gets every event of its topic. Only the Processor keeps its
+    offsets in Postgres; the others commit them to Kafka.
+
+    :param cfg: Backend settings
+    :param pool: Connection pool, for the Processor's saved offsets
+    :return: Either error message in case of failure or dict of group name to KafkaReader in case of success.
+    """
+    readers = {}
+    for group, topic, load_offsets in (
+            ("processor", FRAMES, functools.partial(processor.load_saved_offsets, pool)),
+            ("transcription", CONVERSATION_CLOSED, None),
+            ("summary-days", DAY_CLOSED, None),
+            ("summary-transcripts", TRANSCRIPT_READY, None)):
+        error, readers[group] = await start_reader(cfg.kafka_url, topic, group, load_offsets)
+        if error:
+            return error, None
+    return None, readers
+
+
+def start_modules(pool, cfg, unwrapper, kafka, readers, https_server):
+    """
+    Helper method for starting every module as a background task, all talking through Kafka.
     If a module crashes, the backend stops and Docker restarts it.
 
     :param pool: Connection pool
     :param cfg: Backend settings
     :param unwrapper: SeqUnwrapper
-    :param frames_reader: KafkaReader on the frames topic, for the Processor
+    :param kafka: KafkaPublisher, for every event the modules post
+    :param readers: Dict of group name to KafkaReader, from start_readers
     :param https_server: The HTTPS server, stopped if a module crashes
-    :return: (the EventBus, the running tasks, a list that collects failed module names)
+    :return: (the running tasks, a list that collects failed module names)
     """
-    bus = EventBus()
-    conversations_queue = bus.subscribe(CONVERSATION_CLOSED)
-    transcripts_queue = bus.subscribe(TRANSCRIPT_READY)
-    days_queue = bus.subscribe(DAY_CLOSED)
     tasks, failed = [], []
     wait = cfg.transcript_wait_seconds
 
@@ -100,16 +116,19 @@ def start_modules(pool, cfg, unwrapper, frames_reader, https_server):
 
     # [3] keep a reference to each task, or it may be garbage-collected while running
     for name, coro in (
-            ("processor", processor.run_processor(pool, frames_reader, bus, unwrapper, ConversationTracker())),
-            ("day_timer", processor.run_day_timer(pool, bus, cfg.quiet_seconds)),
-            ("transcription", transcription.run_transcription(pool, conversations_queue, bus, cfg.transcriber_url)),
-            ("summary_days", summary.run_on_day_closed(pool, days_queue, bus, wait)),
-            ("summary_transcripts", summary.run_on_transcript_ready(pool, transcripts_queue, bus, wait)),
-            ("scheduler", scheduler.run_scheduler(pool, bus, cfg.scheduler_interval_seconds))):
+            ("processor", processor.run_processor(pool, readers["processor"], kafka, unwrapper,
+                                                  ConversationTracker())),
+            ("day_timer", processor.run_day_timer(pool, kafka, cfg.quiet_seconds)),
+            ("transcription", transcription.run_transcription(pool, readers["transcription"], kafka,
+                                                              cfg.transcriber_url)),
+            ("summary_days", summary.run_on_day_closed(pool, readers["summary-days"], kafka, wait)),
+            ("summary_transcripts", summary.run_on_transcript_ready(pool, readers["summary-transcripts"], kafka,
+                                                                    wait)),
+            ("scheduler", scheduler.run_scheduler(pool, kafka, cfg.scheduler_interval_seconds))):
         task = asyncio.create_task(coro, name=name)
         task.add_done_callback(on_done)
         tasks.append(task)
-    return bus, tasks, failed
+    return tasks, failed
 
 
 def stop(message):
@@ -143,12 +162,11 @@ async def main():
     if error:
         stop(error)
 
-    # connect to Kafka: Ingest posts frames, the Processor reads them from its saved offsets
+    # connect to Kafka: one publisher for every event, one reader per module
     error, kafka = await start_publisher(cfg.kafka_url)
     if error:
         stop(error)
-    error, frames_reader = await start_reader(cfg.kafka_url, FRAMES, "processor",
-                                              functools.partial(processor.load_saved_offsets, pool))
+    error, readers = await start_readers(cfg, pool)
     if error:
         stop(error)
 
@@ -158,7 +176,7 @@ async def main():
         stop(error)
 
     # start the modules
-    bus, tasks, failed = start_modules(pool, cfg, unwrapper, frames_reader, https_server)
+    tasks, failed = start_modules(pool, cfg, unwrapper, kafka, readers, https_server)
 
     # open the ingest port for phones
     error, ingest_server = await ingest.start_ingest_server(cfg.ingest_port, kafka)
@@ -175,8 +193,9 @@ async def main():
     for task in tasks:
         task.cancel()
     await kafka.stop()
-    # leave the consumer group now, so a restarted Processor gets the partitions at once
-    await frames_reader.stop()
+    # leave the consumer groups now, so a restarted backend gets the partitions at once
+    for reader in readers.values():
+        await reader.stop()
     if failed:
         stop(f"module failed: {', '.join(failed)}")
     await pool.close()

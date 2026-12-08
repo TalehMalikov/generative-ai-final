@@ -1,9 +1,9 @@
 # kafka.py
 #
-# The Kafka side of the event bus. KafkaPublisher has the same publish(topic, event)
-# as EventBus, so a module posts to either one the same way. Events go out as
-# protobuf (codec.py), keyed by device, so one device's events stay in order.
-# KafkaReader reads them back in batches, like bus.next_batch.
+# Kafka is the event bus. KafkaPublisher posts events with publish(topic, event).
+# Events go out as protobuf (codec.py), keyed by device, so one device's events stay
+# in order. KafkaReader reads them back in batches, keeping its offsets in Postgres
+# (saved with the work) or in Kafka (committed after the work, see run_consumer).
 ##
 
 # =============================================================================
@@ -17,6 +17,7 @@
 # [3] aiokafka consumer, section "Local state and storing offsets outside of Kafka"
 #     (rebalance listener + seek): https://aiokafka.readthedocs.io/en/stable/consumer.html
 
+import asyncio
 import itertools
 import logging
 
@@ -46,7 +47,7 @@ class KafkaPublisher:
     async def publish(self, topic, event):
         """
         Helper method for sending one event to a Kafka topic.
-        Waits while the producer's buffer is full: that is the backpressure, as with EventBus.
+        Waits while the producer's buffer is full: that is the backpressure.
 
         :param topic: Topic name, e.g. events.FRAMES
         :param event: The event
@@ -92,7 +93,7 @@ class KafkaReader:
 
     async def next_batch(self, max_size):
         """
-        Helper method for taking a batch, like bus.next_batch: waits for at least one event,
+        Helper method for taking a batch: waits for at least one event,
         then takes whatever else has already arrived, up to max_size.
         A message that cannot be decoded is logged and skipped, so it cannot block the topic.
 
@@ -113,6 +114,22 @@ class KafkaReader:
                     continue
                 batch.append(event)
         return batch, offsets
+
+    async def commit(self):
+        """
+        Helper method for telling Kafka that every event handed out so far is handled.
+        Only for readers whose work is safe to repeat, since their offsets live in Kafka,
+        not in Postgres. If a partition moved to another reader in the meantime, the
+        commit fails and the new owner handles those events again.
+
+        :return: Either error message in case of failure or None in case of success.
+        """
+        try:
+            # [2] commits the position after the last batch handed out
+            await self.consumer.commit()
+            return None
+        except KafkaError as e:
+            return f"kafka commit failed: {e!r}"
 
     async def stop(self):
         """
@@ -155,28 +172,50 @@ class SeekToSaved(ConsumerRebalanceListener):
         pass
 
 
-async def start_reader(url, topic, group, load_offsets):
+async def start_reader(url, topic, group, load_offsets=None):
     """
-    Helper method for connecting a consumer to one Kafka topic.
+    Helper method for connecting a consumer to one Kafka topic. Its offsets live either
+    in Postgres (load_offsets given, saved with the work) or in Kafka (commit() after the work).
 
     :param url: Kafka address, e.g. kafka:9092
     :param topic: Topic to read, e.g. events.FRAMES
     :param group: Consumer group: readers in one group share the topic's partitions
-    :param load_offsets: Async function returning the saved offsets, dict of partition to next offset
+    :param load_offsets: Async function returning the offsets saved in Postgres, dict of
+                         partition to next offset; None to keep the offsets in Kafka
     :return: Either error message in case of failure or the KafkaReader in case of success.
     """
-    # [2] no auto commit: offsets are saved in Postgres with the events;
+    # [2] no auto commit: an offset is saved only once its event is handled;
     # earliest: a partition with nothing saved starts from its oldest event
     consumer = AIOKafkaConsumer(bootstrap_servers=url, group_id=group,
                                 enable_auto_commit=False, auto_offset_reset="earliest")
-    # [3] on every assignment, go on from the offsets saved in Postgres
-    consumer.subscribe([topic], listener=SeekToSaved(consumer, load_offsets))
+    # [3] offsets in Postgres: on every assignment, go on from them
+    listener = SeekToSaved(consumer, load_offsets) if load_offsets else None
+    consumer.subscribe([topic], listener=listener)
     try:
         await consumer.start()
         return None, KafkaReader(consumer, topic)
     except KafkaError as e:
         await consumer.stop()
         return f"cannot connect to kafka at {url}: {e}", None
+
+
+async def run_consumer(reader, batch_size, handle):
+    """
+    Main loop for a reader whose work is safe to repeat: takes up to batch_size events,
+    handles them side by side, then commits. A crash repeats at most the unfinished batch.
+
+    :param reader: KafkaReader with its offsets in Kafka
+    :param batch_size: How many events are handled at the same time
+    :param handle: Async function taking one event
+    :return: None, runs until stopped
+    """
+    while True:
+        events, _ = await reader.next_batch(batch_size)
+        await asyncio.gather(*(handle(event) for event in events))
+        error = await reader.commit()
+        if error:
+            # the partition moved to another reader, which will handle these events again
+            log_event(log, "kafka_commit_failed", logging.WARNING, error=error)
 
 
 def log_failed_delivery(delivery):

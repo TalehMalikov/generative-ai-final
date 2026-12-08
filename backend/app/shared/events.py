@@ -1,7 +1,7 @@
 # events.py
 #
-# The topics on the event bus and what one event of each looks like.
-# Each event maps one-to-one to a protobuf message once the bus is Kafka.
+# The Kafka topics and what one event of each looks like.
+# Each event maps one-to-one to a protobuf message (codec.py).
 ##
 
 from dataclasses import dataclass

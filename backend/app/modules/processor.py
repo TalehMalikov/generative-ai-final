@@ -50,7 +50,7 @@ async def run_processor(pool, reader, bus, unwrapper, tracker):
 
     :param pool: Connection pool
     :param reader: KafkaReader on the frames topic
-    :param bus: EventBus, for conversation-closed
+    :param bus: KafkaPublisher, for conversation-closed
     :param unwrapper: SeqUnwrapper, already holding the saved counters
     :param tracker: ConversationTracker
     :return: None, runs until stopped
@@ -71,7 +71,7 @@ def prepare_rows(frames, unwrapper, tracker):
     """
     Helper method for turning a batch of frames into database rows.
 
-    :param frames: Frames from the bus, valid and corrupt
+    :param frames: Frames from Kafka, valid and corrupt
     :param unwrapper: SeqUnwrapper
     :param tracker: ConversationTracker
     :return: BatchRows
@@ -146,7 +146,7 @@ async def run_day_timer(pool, bus, quiet_seconds):
     Main loop: every second, closes the days whose phone has gone quiet and posts day-closed.
 
     :param pool: Connection pool
-    :param bus: EventBus
+    :param bus: KafkaPublisher
     :param quiet_seconds: How long a phone must send nothing before its day closes
     :return: None, runs until stopped
     """

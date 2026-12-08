@@ -26,7 +26,7 @@ async def run_scheduler(pool, bus, interval_seconds):
     harmless: Summary checks the day's status and version, and a job can be claimed only once.
 
     :param pool: Connection pool
-    :param bus: EventBus
+    :param bus: KafkaPublisher
     :param interval_seconds: Time between runs
     :return: None, runs until stopped
     """
