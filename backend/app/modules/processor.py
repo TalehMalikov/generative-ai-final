@@ -124,6 +124,22 @@ async def save_rows(pool, rows):
         return f"batch save error: {e}"
 
 
+async def load_saved_offsets(pool):
+    """
+    Helper method for reading how far the frames topic has been saved, retrying until
+    Postgres answers: going on from anywhere else would lose frames or count them twice.
+
+    :param pool: Connection pool
+    :return: Dict of partition to the next offset to read
+    """
+    while True:
+        try:
+            return await store.load_offsets(pool, FRAMES)
+        except DB_ERRORS as e:
+            log_event(log, "offsets_retry", logging.WARNING, error=str(e))
+            await asyncio.sleep(RETRY_SECONDS)
+
+
 async def run_day_timer(pool, bus, quiet_seconds):
     """
     Main loop: every second, closes the days whose phone has gone quiet and posts day-closed.

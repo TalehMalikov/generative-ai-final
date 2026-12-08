@@ -151,6 +151,18 @@ async def save_offsets(conn, topic, offsets):
         [(topic, partition, offset) for partition, offset in offsets.items()])
 
 
+async def load_offsets(pool, topic):
+    """
+    Helper method for reading how far a Kafka topic has been saved.
+
+    :param pool: Connection pool
+    :param topic: Topic name
+    :return: Dict of partition to the next offset to read
+    """
+    rows = await pool.fetch("SELECT partition, next_offset FROM kafka_offsets WHERE topic = $1", topic)
+    return {r["partition"]: r["next_offset"] for r in rows}
+
+
 async def close_quiet_days(pool, quiet_seconds):
     """
     Helper method for closing every open day whose phone has sent nothing for quiet_seconds.

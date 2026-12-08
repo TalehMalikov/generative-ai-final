@@ -14,11 +14,13 @@
 #     https://kafka.apache.org/documentation/#producerconfigs
 # [2] aiokafka consumer, getmany and manual commits:
 #     https://aiokafka.readthedocs.io/en/stable/consumer.html
+# [3] aiokafka consumer, section "Local state and storing offsets outside of Kafka"
+#     (rebalance listener + seek): https://aiokafka.readthedocs.io/en/stable/consumer.html
 
 import itertools
 import logging
 
-from aiokafka import AIOKafkaConsumer, AIOKafkaProducer
+from aiokafka import AIOKafkaConsumer, AIOKafkaProducer, ConsumerRebalanceListener
 from aiokafka.errors import KafkaError
 
 from .codec import decode, encode, key_of
@@ -121,19 +123,54 @@ class KafkaReader:
         await self.consumer.stop()
 
 
-async def start_reader(url, topic, group):
+class SeekToSaved(ConsumerRebalanceListener):
+    """
+    Whenever Kafka gives the reader partitions, moves it to the offsets saved in Postgres,
+    so it goes on right after the last saved batch. A partition with nothing saved yet
+    starts from its oldest event.
+    """
+
+    def __init__(self, consumer, load_offsets):
+        self.consumer = consumer
+        self.load_offsets = load_offsets
+
+    async def on_partitions_assigned(self, assigned):
+        """
+        Helper method for seeking every assigned partition to its saved offset.
+        Kafka waits for this to finish before the reader gets any events.
+
+        :param assigned: TopicPartitions now read by this reader
+        :return: None
+        """
+        offsets = await self.load_offsets()
+        for partition in assigned:
+            if partition.partition in offsets:
+                # [3]
+                self.consumer.seek(partition, offsets[partition.partition])
+        log_event(log, "kafka_partitions_assigned", partitions=sorted(p.partition for p in assigned),
+                  saved_offsets=offsets)
+
+    async def on_partitions_revoked(self, revoked):
+        # with one Processor there is nothing to hand over yet
+        pass
+
+
+async def start_reader(url, topic, group, load_offsets):
     """
     Helper method for connecting a consumer to one Kafka topic.
 
     :param url: Kafka address, e.g. kafka:9092
     :param topic: Topic to read, e.g. events.FRAMES
     :param group: Consumer group: readers in one group share the topic's partitions
+    :param load_offsets: Async function returning the saved offsets, dict of partition to next offset
     :return: Either error message in case of failure or the KafkaReader in case of success.
     """
-    # [2] no auto commit: we commit only once the events are saved;
-    # earliest: a new group starts from the oldest event, not only from new ones
-    consumer = AIOKafkaConsumer(topic, bootstrap_servers=url, group_id=group,
+    # [2] no auto commit: offsets are saved in Postgres with the events;
+    # earliest: a partition with nothing saved starts from its oldest event
+    consumer = AIOKafkaConsumer(bootstrap_servers=url, group_id=group,
                                 enable_auto_commit=False, auto_offset_reset="earliest")
+    # [3] on every assignment, go on from the offsets saved in Postgres
+    consumer.subscribe([topic], listener=SeekToSaved(consumer, load_offsets))
     try:
         await consumer.start()
         return None, KafkaReader(consumer, topic)

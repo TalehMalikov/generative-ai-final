@@ -2,8 +2,8 @@
 #
 # Tests for the Kafka publisher and reader with a fake producer and consumer, so no
 # broker is needed: events go out as protobuf keyed by device, a lost event is logged,
-# the reader hands back decoded batches with their offsets, and the Processor saves
-# those offsets in the same transaction as the frames.
+# the reader hands back decoded batches with their offsets, the Processor saves those
+# offsets in the same transaction as the frames, and a restart goes on from them.
 # Run using: python -m pytest  (from backend/)
 ##
 
@@ -14,11 +14,13 @@ from contextlib import asynccontextmanager
 from datetime import date
 from types import SimpleNamespace
 
+from aiokafka import TopicPartition
+
 from app.modules import processor
 from app.rules.frames import AUDIO, Frame
 from app.shared.codec import decode, encode
 from app.shared.events import DAY_CLOSED, FRAMES, DayClosed
-from app.shared.kafka import KafkaPublisher, KafkaReader, log_failed_delivery
+from app.shared.kafka import KafkaPublisher, KafkaReader, SeekToSaved, log_failed_delivery
 
 
 class FakeProducer:
@@ -151,5 +153,33 @@ def test_failed_offset_save_fails_the_whole_batch(monkeypatch):
 
     # an error here makes run_processor retry the batch, frames and offsets together
     assert asyncio.run(processor.save_rows(FakePool(), processor.BatchRows(offsets={0: 42})))
+
+
+def test_assigned_partitions_go_on_from_their_saved_offsets():
+    seeks = []
+    consumer = SimpleNamespace(seek=lambda partition, offset: seeks.append((partition.partition, offset)))
+
+    async def load_offsets():
+        return {0: 42, 2: 8}
+
+    # partition 1 has nothing saved yet, so it is left to start from its oldest event
+    assigned = [TopicPartition(FRAMES, 0), TopicPartition(FRAMES, 1), TopicPartition(FRAMES, 2)]
+    asyncio.run(SeekToSaved(consumer, load_offsets).on_partitions_assigned(assigned))
+    assert seeks == [(0, 42), (2, 8)]
+
+
+def test_saved_offsets_are_retried_until_postgres_answers(monkeypatch):
+    calls = []
+
+    async def flaky(pool, topic):
+        calls.append(topic)
+        if len(calls) == 1:
+            raise OSError("database is down")
+        return {0: 42}
+
+    monkeypatch.setattr(processor, "RETRY_SECONDS", 0)
+    monkeypatch.setattr(processor.store, "load_offsets", flaky)
+    assert asyncio.run(processor.load_saved_offsets(None)) == {0: 42}
+    assert calls == [FRAMES, FRAMES]
 
 ### EOF
