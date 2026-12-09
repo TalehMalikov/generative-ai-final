@@ -23,6 +23,7 @@ from aiokafka import TopicPartition
 from aiokafka.errors import CommitFailedError
 
 from app.modules import processor
+from app.rules.conversations import ConversationTracker
 from app.rules.frames import AUDIO, Frame
 from app.rules.repair import SeqUnwrapper
 from app.shared import kafka, store
@@ -170,13 +171,13 @@ def test_offsets_are_claimed_first_in_the_same_transaction_as_the_frames(monkeyp
     async def save_offsets(conn, topic, offsets):
         calls.append((topic, offsets, conn.in_transaction))
 
-    for name in ("insert_audio", "insert_sensors", "add_conversations", "touch_days"):
+    for name in ("insert_audio", "insert_sensors", "add_conversations", "save_conversation_state", "touch_days"):
         monkeypatch.setattr(processor.store, name, save_frames)
     monkeypatch.setattr(processor.store, "save_offsets", save_offsets)
 
     rows = processor.BatchRows(offsets={0: (40, 42), 2: (7, 8)})
     assert asyncio.run(processor.save_rows(FakePool(), rows)) is None
-    assert calls == [(FRAMES, {0: (40, 42), 2: (7, 8)}, True)] + ["frames"] * 4
+    assert calls == [(FRAMES, {0: (40, 42), 2: (7, 8)}, True)] + ["frames"] * 5
 
 
 def test_failed_offset_save_fails_the_whole_batch(monkeypatch):
@@ -186,7 +187,7 @@ def test_failed_offset_save_fails_the_whole_batch(monkeypatch):
     async def database_down(conn, topic, offsets):
         raise OSError("database is down")
 
-    for name in ("insert_audio", "insert_sensors", "add_conversations", "touch_days"):
+    for name in ("insert_audio", "insert_sensors", "add_conversations", "save_conversation_state", "touch_days"):
         monkeypatch.setattr(processor.store, name, no_rows)
     monkeypatch.setattr(processor.store, "save_offsets", database_down)
 
@@ -233,7 +234,7 @@ def test_already_saved_batch_is_not_an_error_to_retry(monkeypatch):
     async def already_saved(conn, topic, offsets):
         raise store.AlreadySaved("frames partition 2 already saved past offset 100")
 
-    for name in ("insert_audio", "insert_sensors", "add_conversations", "touch_days"):
+    for name in ("insert_audio", "insert_sensors", "add_conversations", "save_conversation_state", "touch_days"):
         monkeypatch.setattr(processor.store, name, no_rows)
     monkeypatch.setattr(processor.store, "save_offsets", already_saved)
 
@@ -282,16 +283,31 @@ def test_handed_over_partitions_reload_offsets_and_seq_counters(monkeypatch):
     async def last_seqs(pool):
         return {(2, 3, AUDIO): 70000, (1, 1, AUDIO): 400, (3, 1, AUDIO): 9}
 
+    async def conversation_state(pool):
+        return [(2, 1773446400000, 1773446460000, None)]
+
     monkeypatch.setattr(processor, "RETRY_SECONDS", 0)
     monkeypatch.setattr(processor.store, "load_offsets", flaky)
     monkeypatch.setattr(processor.store, "load_last_seqs", last_seqs)
+    monkeypatch.setattr(processor.store, "load_conversation_state", conversation_state)
 
     # device 2 moved here after another Processor saved more of it; device 1 never left
     unwrapper = SeqUnwrapper()
     unwrapper.last = {(2, 3, AUDIO): 69000, (1, 1, AUDIO): 500}
-    assert asyncio.run(processor.prepare_partitions(None, unwrapper)) == {0: 42}
+    tracker = ConversationTracker()
+    assert asyncio.run(processor.prepare_partitions(None, unwrapper, tracker)) == {0: 42}
     assert calls == [FRAMES, FRAMES]
     assert unwrapper.last == {(2, 3, AUDIO): 70000, (1, 1, AUDIO): 500, (3, 1, AUDIO): 9}
+    # device 2's conversation goes on from where the other Processor saved it
+    assert tracker.open == {2: [1773446400000, 1773446460000]}
+
+
+def test_batch_carries_the_conversation_state_of_the_devices_it_followed():
+    tracker = ConversationTracker()
+    corrupt = Frame(2, AUDIO, 7, 1, 5, 1773446400000, bytes(640), False)
+    rows = processor.prepare_rows([frame(1), frame(2), corrupt], SeqUnwrapper(), tracker)
+    # device 7's only frame was corrupt, so its conversation was not followed
+    assert rows.tracker == [(3, 1773446400020, 1773446400040, None)]
 
 
 def test_handover_waits_for_the_batch_being_saved():

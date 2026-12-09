@@ -1,8 +1,8 @@
 # conversations.py
 #
 # Where conversations start and end (CONTRACT.md), both while the stream is
-# still arriving (ConversationTracker) and from a whole day's frames
-# (conversation_spans), and how the two are matched up.
+# still arriving (ConversationTracker, its state saved with the frames) and from a
+# whole day's frames (conversation_spans), and how the two are matched up.
 ##
 
 # =============================================================================
@@ -67,6 +67,29 @@ class ConversationTracker:
             elif timestamp_ms > span[1]:
                 span[1] = timestamp_ms
         return closed
+
+    def state_of(self, device_ids):
+        """
+        Helper method for where some devices' conversations stand, to save with their frames.
+
+        :param device_ids: Devices whose frames were just followed
+        :return: List of (device_id, open start_ms, open last audio ms, last audio ms of the last
+                 closed conversation), None where there is none
+        """
+        return [(device_id, *self.open.get(device_id, (None, None)), self.ended.get(device_id))
+                for device_id in sorted(device_ids)]
+
+    def restore(self, saved):
+        """
+        Helper method for going back to the saved state, e.g. when this Processor is handed
+        devices another one was following. Replaces everything: reading goes on from the
+        saved offsets, so anything followed past them is followed again.
+
+        :param saved: List of (device_id, open start_ms, open last audio ms, last closed audio ms)
+        :return: None
+        """
+        self.open = {d: [start, last] for d, start, last, _ in saved if start is not None}
+        self.ended = {d: closed for d, _, _, closed in saved if closed is not None}
 
 
 def match_spans(spans, rows):

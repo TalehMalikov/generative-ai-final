@@ -61,16 +61,17 @@ async def start_ingest(cfg, pool, kafka):
 async def start_processor(cfg, pool, kafka):
     """
     Helper method for reading frames from the saved offsets. Several Processors can run:
-    each time Kafka hands one partitions, it reloads the offsets and seq counters from Postgres.
+    each time Kafka hands one partitions, it reloads the offsets, seq counters and
+    conversation state from Postgres.
 
     :return: Either error message in case of failure or (main loops, Kafka readers) in case of success.
     """
-    unwrapper = SeqUnwrapper()
+    unwrapper, tracker = SeqUnwrapper(), ConversationTracker()
     error, reader = await start_reader(cfg.kafka_url, FRAMES, "processor",
-                                       functools.partial(processor.prepare_partitions, pool, unwrapper))
+                                       functools.partial(processor.prepare_partitions, pool, unwrapper, tracker))
     if error:
         return error, None
-    return None, ([("processor", processor.run_processor(pool, reader, kafka, unwrapper, ConversationTracker())),
+    return None, ([("processor", processor.run_processor(pool, reader, kafka, unwrapper, tracker)),
                    ("day_timer", processor.run_day_timer(pool, kafka, cfg.quiet_seconds))], [reader])
 
 

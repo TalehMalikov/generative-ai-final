@@ -40,6 +40,7 @@ class BatchRows:
     days: set = field(default_factory=set)          # every (device, day) the batch touches
     conversations: list = field(default_factory=list)  # (device, day, start_ms, end_ms) that ended
     offsets: dict = field(default_factory=dict)     # Kafka partition -> (first, next) offset, saved with the batch
+    tracker: list = field(default_factory=list)     # rows for store.save_conversation_state
 
 
 async def run_processor(pool, reader, bus, unwrapper, tracker):
@@ -86,7 +87,7 @@ def prepare_rows(frames, unwrapper, tracker):
     :param tracker: ConversationTracker
     :return: BatchRows
     """
-    rows = BatchRows()
+    rows, followed = BatchRows(), set()
     for frame in frames:
         key = (frame.device_id, utc_day(frame.timestamp_ms))
         rows.days.add(key)
@@ -95,6 +96,7 @@ def prepare_rows(frames, unwrapper, tracker):
             continue
 
         _, boot_id, _, seq = unwrapper.unwrap(frame)
+        followed.add(frame.device_id)
         ended = tracker.add(frame.device_id, frame.timestamp_ms, frame.type == AUDIO)
         if ended:
             rows.conversations.append((frame.device_id, utc_day(ended[0])) + ended)
@@ -105,14 +107,16 @@ def prepare_rows(frames, unwrapper, tracker):
             reading = decode_sensor(frame)
             rows.sensors.append((frame.device_id, boot_id, seq, frame.timestamp_ms, key[1],
                                  reading.heart_rate, reading.steps, reading.temperature_c))
+    # saved with the frames, so the next Processor to read these devices goes on from here
+    rows.tracker = tracker.state_of(followed)
     return rows
 
 
 async def save_rows(pool, rows):
     """
     Helper method for saving one batch in a single transaction: the Kafka offsets first,
-    then the frames, then the device-day counters. A crash saves all of them or none, so a
-    batch is never counted twice and never lost. Claiming the offsets first locks the
+    then the frames, the conversations' state and the device-day counters. A crash saves all
+    of them or none, so a batch is never counted twice and never lost. Claiming the offsets first locks the
     partitions, so a second Processor holding them during a handover waits, then finds them
     already saved.
 
@@ -128,6 +132,7 @@ async def save_rows(pool, rows):
             inserted = await store.insert_audio(conn, rows.audio)
             await store.insert_sensors(conn, rows.sensors)
             await store.add_conversations(conn, rows.conversations)
+            await store.save_conversation_state(conn, rows.tracker)
             # [0] audio frames received but not inserted were already saved: duplicates
             await store.touch_days(conn, [
                 (device_id, day, rows.received[(device_id, day)] - inserted[(device_id, day)],
@@ -138,14 +143,16 @@ async def save_rows(pool, rows):
         return f"batch save error: {e}"
 
 
-async def prepare_partitions(pool, unwrapper):
+async def prepare_partitions(pool, unwrapper, tracker):
     """
     Helper method for getting ready to read partitions Kafka just handed over: reads how far
-    each was saved, and brings the seq counters up to date with frames other Processors saved.
+    each was saved, brings the seq counters up to date with frames other Processors saved,
+    and picks up each device's conversation where its last saved batch left it.
     Retries until Postgres answers: going on from anywhere else would lose frames or count them twice.
 
     :param pool: Connection pool
     :param unwrapper: SeqUnwrapper
+    :param tracker: ConversationTracker
     :return: Dict of partition to the next offset to read
     """
     while True:
@@ -153,6 +160,9 @@ async def prepare_partitions(pool, unwrapper):
             offsets = await store.load_offsets(pool, FRAMES)
             # read after the offsets, so the counters are at least as far along as the reading
             unwrapper.catch_up(await store.load_last_seqs(pool))
+            # if another Processor saves in between, the state is ahead of these offsets, but
+            # then the first batch read from them is refused (AlreadySaved) and this runs again
+            tracker.restore(await store.load_conversation_state(pool))
             return offsets
         except DB_ERRORS as e:
             log_event(log, "offsets_retry", logging.WARNING, error=str(e))

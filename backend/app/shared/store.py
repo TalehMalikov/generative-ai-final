@@ -52,6 +52,13 @@ CREATE TABLE IF NOT EXISTS kafka_offsets (
     topic text, partition int,
     next_offset bigint NOT NULL,             -- the first message not saved yet
     PRIMARY KEY (topic, partition));
+
+-- where each device's conversation stood after its last saved batch, saved in the same
+-- transaction as the frames, so the next Processor to read the device goes on from there
+CREATE TABLE IF NOT EXISTS conversation_state (
+    device_id int PRIMARY KEY,
+    open_start_ms bigint, open_last_ms bigint,   -- the conversation still going; NULL if none
+    closed_last_ms bigint);                      -- last audio of the last one that ended; NULL if none
 """
 
 
@@ -171,6 +178,37 @@ async def load_offsets(pool, topic):
     """
     rows = await pool.fetch("SELECT partition, next_offset FROM kafka_offsets WHERE topic = $1", topic)
     return {r["partition"]: r["next_offset"] for r in rows}
+
+
+async def save_conversation_state(conn, rows):
+    """
+    Helper method for saving where devices' conversations stand. Run in the same transaction
+    as the frames and offsets, so it always matches how far each device has been saved.
+
+    :param conn: Connection inside a transaction
+    :param rows: Tuples (device_id, open_start_ms, open_last_ms, closed_last_ms), None where there is none
+    :return: None
+    """
+    if rows:
+        # [0]
+        await conn.executemany(
+            """INSERT INTO conversation_state (device_id, open_start_ms, open_last_ms, closed_last_ms)
+               VALUES ($1, $2, $3, $4)
+               ON CONFLICT (device_id) DO UPDATE SET open_start_ms = EXCLUDED.open_start_ms,
+                   open_last_ms = EXCLUDED.open_last_ms, closed_last_ms = EXCLUDED.closed_last_ms""",
+            rows)
+
+
+async def load_conversation_state(pool):
+    """
+    Helper method for reading where every device's conversation stood after its last saved batch.
+
+    :param pool: Connection pool
+    :return: List of (device_id, open_start_ms, open_last_ms, closed_last_ms)
+    """
+    rows = await pool.fetch(
+        "SELECT device_id, open_start_ms, open_last_ms, closed_last_ms FROM conversation_state")
+    return [tuple(r) for r in rows]
 
 
 async def close_quiet_days(pool, quiet_seconds):

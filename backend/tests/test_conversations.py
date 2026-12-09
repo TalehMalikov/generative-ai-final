@@ -40,6 +40,27 @@ def test_tracker_ignores_late_frames_of_a_closed_conversation():
     assert tracker.add(1, T0 + 20_000, is_audio=False) is None
 
 
+def test_tracker_handed_a_device_mid_conversation_keeps_its_real_start():
+    # Processor A follows the start of device 1's conversation and saves its state
+    before = ConversationTracker()
+    before.add(1, T0, is_audio=True)
+    before.add(1, T0 + 20, is_audio=True)
+    before.add(2, T0, is_audio=True)
+    before.add(2, T0 + 6000, is_audio=False)
+    saved = before.state_of({1, 2})
+    assert saved == [(1, T0, T0 + 20, None), (2, None, None, T0)]
+
+    # Processor B takes over; its own stale state for device 1 is replaced
+    after = ConversationTracker()
+    after.open = {1: [T0 + 99_000, T0 + 99_000]}
+    after.restore(saved)
+    after.add(1, T0 + 40, is_audio=True)
+    assert after.add(1, T0 + 6000, is_audio=False) == (T0, T0 + 60)
+    # device 2's closed conversation stays closed: a resent frame starts nothing
+    assert after.add(2, T0, is_audio=True) is None
+    assert after.add(2, T0 + 20_000, is_audio=False) is None
+
+
 def test_match_spans_with_tolerance_and_status():
     jobs = [job(T0 + 20, T0 + 5000), job(T0 + 60_000, T0 + 70_000, "IN_PROGRESS", None)]
     finished, missing, waiting = match_spans([(T0, T0 + 5020), (T0 + 60_000, T0 + 70_000), (T0 + 90_000, T0 + 95_000)], jobs)
