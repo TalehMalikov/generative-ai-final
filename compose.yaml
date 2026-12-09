@@ -14,7 +14,7 @@ x-app: &app
   restart: on-failure
   networks:
     - default
-  environment:
+  environment: &app-env
     INGEST_PORT: "${INGEST_PORT:-9000}"
     API_PORT: "${API_PORT:-8000}"
     TRANSCRIBER_URL: "${TRANSCRIBER_URL:-http://transcriber:8100}"
@@ -138,6 +138,28 @@ services:
     image: wearable-ai
     command: ["indexer"]
     depends_on: *ready
+
+  # Answers questions about a device's conversations (POST /v1/ask), for the UI.
+  # LLM_PROVIDER picks Claude or OpenAI; the keys come from .env.
+  assistant:
+    <<: *app
+    image: wearable-ai
+    command: ["assistant"]
+    environment:
+      <<: *app-env
+      ASSISTANT_PORT: "8200"
+      LLM_PROVIDER: "${LLM_PROVIDER:-claude}"
+      OPENAI_MODEL: "${OPENAI_MODEL:-gpt-5}"
+      ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY:-}"
+      OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
+    # this machine only, for trying it; the UI reaches it inside Docker
+    ports:
+      - "127.0.0.1:8200:8200"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      indexer:
+        condition: service_started
 
   # The summary API, plain HTTP behind the gateway.
   api:

@@ -138,7 +138,7 @@ async def start_indexer(cfg, pool, kafka):
 # the services that talk through Kafka, and how each one starts
 KAFKA_SERVICES = {"ingest": start_ingest, "processor": start_processor, "transcription": start_transcription,
                   "summary": start_summary, "scheduler": start_scheduler, "indexer": start_indexer}
-SERVICES = ("migrate", "api", *KAFKA_SERVICES)
+SERVICES = ("migrate", "api", "assistant", *KAFKA_SERVICES)
 
 
 async def run_until_stopped(coros):
@@ -217,6 +217,20 @@ async def main():
         log_event(log, "api_starting", port=cfg.api_port)
         # [0]
         await uvicorn.Server(uvicorn.Config(api.app, host="0.0.0.0", port=cfg.api_port,
+                                            log_config=None, access_log=False)).serve()
+        await pool.close()
+        return
+
+    # assistant: plain HTTP for the UI; imported here, only the AI image has its packages
+    if name == "assistant":
+        from .modules import assistant
+        from .shared.embeddings import load_embedder
+        error, assistant.app.state.embedder = load_embedder()
+        if error:
+            stop(error)
+        assistant.app.state.pool = pool
+        log_event(log, "assistant_starting", port=cfg.assistant_port)
+        await uvicorn.Server(uvicorn.Config(assistant.app, host="0.0.0.0", port=cfg.assistant_port,
                                             log_config=None, access_log=False)).serve()
         await pool.close()
         return

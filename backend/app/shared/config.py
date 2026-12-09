@@ -19,6 +19,7 @@ LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
 class Config:
     ingest_port: int
     api_port: int
+    assistant_port: int
     database_url: str
     kafka_url: str
     log_level: str
@@ -59,6 +60,7 @@ def load_config():
     # [0]
     for name, default, low, high in (("INGEST_PORT", 9000, 1, 65535),
                                      ("API_PORT", 8000, 1, 65535),
+                                     ("ASSISTANT_PORT", 8200, 1, 65535),
                                      ("QUIET_SECONDS", 20, 5, 3600),
                                      ("SCHEDULER_INTERVAL_SECONDS", 30, 5, 3600),
                                      ("TRANSCRIPT_WAIT_SECONDS", 420, 0, 3600)):
@@ -73,6 +75,7 @@ def load_config():
     return None, Config(
         ingest_port=values["INGEST_PORT"],
         api_port=values["API_PORT"],
+        assistant_port=values["ASSISTANT_PORT"],
         database_url=os.environ.get("DATABASE_URL", "postgresql://backend:backend@postgres:5432/backend"),
         kafka_url=os.environ.get("KAFKA_URL", "kafka:9092"),
         log_level=log_level,
