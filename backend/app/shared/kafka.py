@@ -87,9 +87,10 @@ async def start_publisher(url):
 
 class KafkaReader:
 
-    def __init__(self, consumer, topic):
+    def __init__(self, consumer, topic, listener=None):
         self.consumer = consumer
         self.topic = topic
+        self.listener = listener   # SeekToSaved when the offsets live in Postgres
 
     async def next_batch(self, max_size):
         """
@@ -98,7 +99,8 @@ class KafkaReader:
         A message that cannot be decoded is logged and skipped, so it cannot block the topic.
 
         :param max_size: Largest batch
-        :return: List of events, and dict of partition to the next offset to read after them
+        :return: List of events, and dict of partition to (its first offset in the batch,
+                 the next offset to read after the batch)
         """
         batch, offsets = [], {}
         while not batch:
@@ -106,7 +108,8 @@ class KafkaReader:
             records = await self.consumer.getmany(timeout_ms=POLL_MS, max_records=max_size)
             for record in itertools.chain.from_iterable(records.values()):
                 # skipped messages move the offset too, so they are not read again
-                offsets[record.partition] = record.offset + 1
+                first = offsets.get(record.partition, (record.offset,))[0]
+                offsets[record.partition] = (first, record.offset + 1)
                 error, event = decode(self.topic, record.value)
                 if error:
                     log_event(log, "kafka_bad_message", logging.ERROR, error=error,
@@ -114,6 +117,15 @@ class KafkaReader:
                     continue
                 batch.append(event)
         return batch, offsets
+
+    async def rewind(self):
+        """
+        Helper method for going back to the offsets saved in Postgres, e.g. after a batch
+        turned out to be saved already by another reader during a handover.
+
+        :return: None
+        """
+        await self.listener.on_partitions_assigned(self.consumer.assignment())
 
     async def commit(self):
         """
@@ -193,7 +205,7 @@ async def start_reader(url, topic, group, load_offsets=None):
     consumer.subscribe([topic], listener=listener)
     try:
         await consumer.start()
-        return None, KafkaReader(consumer, topic)
+        return None, KafkaReader(consumer, topic, listener)
     except KafkaError as e:
         await consumer.stop()
         return f"cannot connect to kafka at {url}: {e}", None

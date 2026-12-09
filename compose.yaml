@@ -88,10 +88,13 @@ services:
       timeout: 3s
       retries: 30
 
-  # Frames from Kafka into Postgres; closes quiet days.
+  # Frames from Kafka into Postgres; closes quiet days. One copy per frames partition:
+  # Kafka splits the partitions between them, and the offset save stops double counting.
   processor:
     <<: *app
     command: ["processor"]
+    deploy:
+      replicas: 3
     depends_on: *ready
 
   # Conversations to the transcriber, which is on the challenge network.

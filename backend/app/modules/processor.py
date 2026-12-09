@@ -39,19 +39,20 @@ class BatchRows:
     corrupt: Counter = field(default_factory=Counter)   # corrupt frames per (device, day)
     days: set = field(default_factory=set)          # every (device, day) the batch touches
     conversations: list = field(default_factory=list)  # (device, day, start_ms, end_ms) that ended
-    offsets: dict = field(default_factory=dict)     # Kafka partition -> next offset, saved with the batch
+    offsets: dict = field(default_factory=dict)     # Kafka partition -> (first, next) offset, saved with the batch
 
 
 async def run_processor(pool, reader, bus, unwrapper, tracker):
     """
     Main loop: takes frames from Kafka in batches and saves each batch with its offsets,
     retrying until it is saved, so a database outage only makes the Processor fall behind
-    in Kafka and never drops frames. Conversations that ended are posted only after they are saved.
+    in Kafka and never drops frames. A batch another Processor saved first is dropped, and
+    reading goes on from the saved offsets. Conversations that ended are posted only after they are saved.
 
     :param pool: Connection pool
     :param reader: KafkaReader on the frames topic
     :param bus: KafkaPublisher, for conversation-closed
-    :param unwrapper: SeqUnwrapper, already holding the saved counters
+    :param unwrapper: SeqUnwrapper, brought up to date by prepare_partitions
     :param tracker: ConversationTracker
     :return: None, runs until stopped
     """
@@ -59,9 +60,15 @@ async def run_processor(pool, reader, bus, unwrapper, tracker):
         frames, offsets = await reader.next_batch(BATCH_SIZE)
         rows = prepare_rows(frames, unwrapper, tracker)
         rows.offsets = offsets
-        while error := await save_rows(pool, rows):
-            log_event(log, "batch_retry", logging.WARNING, error=error)
-            await asyncio.sleep(RETRY_SECONDS)
+        try:
+            while error := await save_rows(pool, rows):
+                log_event(log, "batch_retry", logging.WARNING, error=error)
+                await asyncio.sleep(RETRY_SECONDS)
+        except store.AlreadySaved as e:
+            # these partitions moved during the batch, and their new Processor saved it first
+            log_event(log, "batch_already_saved", logging.WARNING, error=str(e))
+            await reader.rewind()
+            continue
         log_event(log, "batch_saved", logging.DEBUG, audio=len(rows.audio), sensors=len(rows.sensors))
         for device_id, day, start_ms, end_ms in rows.conversations:
             await bus.publish(CONVERSATION_CLOSED, ConversationClosed(device_id, day, start_ms, end_ms))
@@ -100,17 +107,21 @@ def prepare_rows(frames, unwrapper, tracker):
 
 async def save_rows(pool, rows):
     """
-    Helper method for saving one batch in a single transaction: frames first, then the
-    device-day counters, then the Kafka offsets. A crash saves all of them or none, so a
-    batch is never counted twice and never lost.
+    Helper method for saving one batch in a single transaction: the Kafka offsets first,
+    then the frames, then the device-day counters. A crash saves all of them or none, so a
+    batch is never counted twice and never lost. Claiming the offsets first locks the
+    partitions, so a second Processor holding them during a handover waits, then finds them
+    already saved.
 
     :param pool: Connection pool
     :param rows: BatchRows
     :return: Either error message in case of failure or None in case of success.
+             Raises store.AlreadySaved, after rolling back, if another Processor saved the batch.
     """
     try:
         # [1]
         async with pool.acquire() as conn, conn.transaction():
+            await store.save_offsets(conn, FRAMES, rows.offsets)
             inserted = await store.insert_audio(conn, rows.audio)
             await store.insert_sensors(conn, rows.sensors)
             await store.add_conversations(conn, rows.conversations)
@@ -119,23 +130,27 @@ async def save_rows(pool, rows):
                 (device_id, day, rows.received[(device_id, day)] - inserted[(device_id, day)],
                  rows.corrupt[(device_id, day)])
                 for device_id, day in rows.days])
-            await store.save_offsets(conn, FRAMES, rows.offsets)
         return None
     except DB_ERRORS as e:
         return f"batch save error: {e}"
 
 
-async def load_saved_offsets(pool):
+async def prepare_partitions(pool, unwrapper):
     """
-    Helper method for reading how far the frames topic has been saved, retrying until
-    Postgres answers: going on from anywhere else would lose frames or count them twice.
+    Helper method for getting ready to read partitions Kafka just handed over: reads how far
+    each was saved, and brings the seq counters up to date with frames other Processors saved.
+    Retries until Postgres answers: going on from anywhere else would lose frames or count them twice.
 
     :param pool: Connection pool
+    :param unwrapper: SeqUnwrapper
     :return: Dict of partition to the next offset to read
     """
     while True:
         try:
-            return await store.load_offsets(pool, FRAMES)
+            offsets = await store.load_offsets(pool, FRAMES)
+            # read after the offsets, so the counters are at least as far along as the reading
+            unwrapper.catch_up(await store.load_last_seqs(pool))
+            return offsets
         except DB_ERRORS as e:
             log_event(log, "offsets_retry", logging.WARNING, error=str(e))
             await asyncio.sleep(RETRY_SECONDS)

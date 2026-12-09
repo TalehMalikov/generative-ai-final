@@ -132,23 +132,33 @@ async def touch_days(conn, rows):
         rows)
 
 
-async def save_offsets(conn, topic, offsets):
+class AlreadySaved(Exception):
+    """Another reader saved this batch's messages first, e.g. during a handover."""
+
+
+async def save_offsets(conn, topic, ranges):
     """
     Helper method for saving how far a Kafka topic has been read. Run in the same
     transaction as the frames, so frames and offsets are saved together or not at all.
+    Each partition is saved only if nobody has saved past the batch's first message yet,
+    so two readers that briefly hold the same partition can never both save a batch.
 
     :param conn: Connection inside a transaction
     :param topic: Topic name, e.g. events.FRAMES
-    :param offsets: Dict of partition to the next offset to read
-    :return: None
+    :param ranges: Dict of partition to (first offset in the batch, next offset to read)
+    :return: None, raises AlreadySaved so the caller rolls back the whole batch
     """
-    if not offsets:
-        return
-    # [0]
-    await conn.executemany(
-        """INSERT INTO kafka_offsets (topic, partition, next_offset) VALUES ($1, $2, $3)
-           ON CONFLICT (topic, partition) DO UPDATE SET next_offset = EXCLUDED.next_offset""",
-        [(topic, partition, offset) for partition, offset in offsets.items()])
+    # same order in every transaction, so two readers never wait on each other's rows
+    for partition, (first, after) in sorted(ranges.items()):
+        # [0] the WHERE makes it a compare-and-set; the row stays locked until commit
+        saved = await conn.fetchval(
+            """INSERT INTO kafka_offsets (topic, partition, next_offset) VALUES ($1, $2, $3)
+               ON CONFLICT (topic, partition) DO UPDATE SET next_offset = EXCLUDED.next_offset
+               WHERE kafka_offsets.next_offset <= $4
+               RETURNING true""",
+            topic, partition, after, first)
+        if saved is None:
+            raise AlreadySaved(f"{topic} partition {partition} already saved past offset {first}")
 
 
 async def load_offsets(pool, topic):

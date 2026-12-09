@@ -53,4 +53,15 @@ class SeqUnwrapper:
         self.last[stream] = max(seq, self.last.get(stream, seq))
         return stream + (seq,)
 
+    def catch_up(self, saved):
+        """
+        Helper method for taking in the last seqs saved in Postgres, e.g. by another
+        Processor that had these devices before, keeping whichever is further along.
+
+        :param saved: Dict of (device_id, boot_id, type) to the highest saved unwrapped seq
+        :return: None
+        """
+        for stream, seq in saved.items():
+            self.last[stream] = max(seq, self.last.get(stream, seq))
+
 ### EOF

@@ -3,8 +3,9 @@
 # Tests for the Kafka publisher and reader with a fake producer and consumer, so no
 # broker is needed: events go out as protobuf keyed by device, a lost event is logged,
 # the reader hands back decoded batches with their offsets, the Processor saves those
-# offsets in the same transaction as the frames, a restart goes on from them, and
-# readers whose work is safe to repeat commit their offsets to Kafka after the work.
+# offsets in the same transaction as the frames, a restart goes on from them, a batch
+# another Processor saved first is dropped, and readers whose work is safe to repeat
+# commit their offsets to Kafka after the work.
 # Run using: python -m pytest  (from backend/)
 ##
 
@@ -21,8 +22,10 @@ from aiokafka.errors import CommitFailedError
 
 from app.modules import processor
 from app.rules.frames import AUDIO, Frame
+from app.rules.repair import SeqUnwrapper
+from app.shared import store
 from app.shared.codec import decode, encode
-from app.shared.events import DAY_CLOSED, FRAMES, DayClosed
+from app.shared.events import CONVERSATION_CLOSED, DAY_CLOSED, FRAMES, DayClosed
 from app.shared.kafka import KafkaPublisher, KafkaReader, SeekToSaved, log_failed_delivery, run_consumer
 
 
@@ -91,7 +94,7 @@ def test_reader_waits_through_empty_reads_and_keeps_partition_order():
     ])
     batch, offsets = asyncio.run(KafkaReader(consumer, FRAMES).next_batch(1000))
     assert batch == [frame(1), frame(2), frame(9)]
-    assert offsets == {0: 42, 2: 8}
+    assert offsets == {0: (40, 42), 2: (7, 8)}
 
 
 def test_reader_skips_and_logs_a_message_it_cannot_decode(caplog):
@@ -102,7 +105,8 @@ def test_reader_skips_and_logs_a_message_it_cannot_decode(caplog):
     with caplog.at_level(logging.ERROR, logger="kafka"):
         batch, offsets = asyncio.run(KafkaReader(consumer, FRAMES).next_batch(1000))
     assert batch == [frame(1)]
-    assert offsets == {0: 7}
+    # the skipped message is part of the batch's range too
+    assert offsets == {0: (5, 7)}
     assert "kafka_bad_message" in caplog.text
 
 
@@ -125,22 +129,23 @@ class FakePool:
         self.conn.in_transaction = False
 
 
-def test_offsets_are_saved_in_the_same_transaction_as_the_frames(monkeypatch):
-    saved = []
+def test_offsets_are_claimed_first_in_the_same_transaction_as_the_frames(monkeypatch):
+    calls = []
 
-    async def no_rows(conn, rows):
+    async def save_frames(conn, rows):
+        calls.append("frames")
         return Counter()
 
     async def save_offsets(conn, topic, offsets):
-        saved.append((topic, offsets, conn.in_transaction))
+        calls.append((topic, offsets, conn.in_transaction))
 
     for name in ("insert_audio", "insert_sensors", "add_conversations", "touch_days"):
-        monkeypatch.setattr(processor.store, name, no_rows)
+        monkeypatch.setattr(processor.store, name, save_frames)
     monkeypatch.setattr(processor.store, "save_offsets", save_offsets)
 
-    rows = processor.BatchRows(offsets={0: 42, 2: 8})
+    rows = processor.BatchRows(offsets={0: (40, 42), 2: (7, 8)})
     assert asyncio.run(processor.save_rows(FakePool(), rows)) is None
-    assert saved == [(FRAMES, {0: 42, 2: 8}, True)]
+    assert calls == [(FRAMES, {0: (40, 42), 2: (7, 8)}, True)] + ["frames"] * 4
 
 
 def test_failed_offset_save_fails_the_whole_batch(monkeypatch):
@@ -155,7 +160,55 @@ def test_failed_offset_save_fails_the_whole_batch(monkeypatch):
     monkeypatch.setattr(processor.store, "save_offsets", database_down)
 
     # an error here makes run_processor retry the batch, frames and offsets together
-    assert asyncio.run(processor.save_rows(FakePool(), processor.BatchRows(offsets={0: 42})))
+    assert asyncio.run(processor.save_rows(FakePool(), processor.BatchRows(offsets={0: (41, 42)})))
+
+
+class FakeConn:
+    """
+    Stands in for a connection holding saved offsets: the compare-and-set save goes
+    through only if the saved offset is not past the batch's first offset.
+    """
+
+    def __init__(self, saved):
+        self.saved = dict(saved)
+        self.order = []
+
+    async def fetchval(self, sql, topic, partition, after, first):
+        self.order.append(partition)
+        if self.saved.get(partition, first) > first:
+            return None
+        self.saved[partition] = after
+        return True
+
+
+def test_offsets_save_when_nobody_saved_past_the_batch():
+    conn = FakeConn({0: 40})
+    asyncio.run(store.save_offsets(conn, FRAMES, {2: (0, 8), 0: (40, 42)}))
+    # partitions in the same order every time, so two Processors never wait on each other
+    assert conn.order == [0, 2]
+    assert conn.saved == {0: 42, 2: 8}
+
+
+def test_batch_another_processor_saved_first_is_refused():
+    # it saved partition 2 up to 1100 while this one still holds the batch from 100
+    with pytest.raises(store.AlreadySaved):
+        asyncio.run(store.save_offsets(FakeConn({2: 1100}), FRAMES, {2: (100, 1100)}))
+
+
+def test_already_saved_batch_is_not_an_error_to_retry(monkeypatch):
+    async def no_rows(conn, rows):
+        return Counter()
+
+    async def already_saved(conn, topic, offsets):
+        raise store.AlreadySaved("frames partition 2 already saved past offset 100")
+
+    for name in ("insert_audio", "insert_sensors", "add_conversations", "touch_days"):
+        monkeypatch.setattr(processor.store, name, no_rows)
+    monkeypatch.setattr(processor.store, "save_offsets", already_saved)
+
+    # retrying would never succeed, so it goes up to run_processor instead
+    with pytest.raises(store.AlreadySaved):
+        asyncio.run(processor.save_rows(FakePool(), processor.BatchRows(offsets={2: (100, 1100)})))
 
 
 def test_assigned_partitions_go_on_from_their_saved_offsets():
@@ -171,7 +224,19 @@ def test_assigned_partitions_go_on_from_their_saved_offsets():
     assert seeks == [(0, 42), (2, 8)]
 
 
-def test_saved_offsets_are_retried_until_postgres_answers(monkeypatch):
+def test_rewind_goes_back_to_the_saved_offsets():
+    seeks = []
+    consumer = SimpleNamespace(assignment=lambda: {TopicPartition(FRAMES, 2)},
+                               seek=lambda partition, offset: seeks.append((partition.partition, offset)))
+
+    async def load_offsets():
+        return {0: 42, 2: 1100}
+
+    asyncio.run(KafkaReader(consumer, FRAMES, SeekToSaved(consumer, load_offsets)).rewind())
+    assert seeks == [(2, 1100)]
+
+
+def test_handed_over_partitions_reload_offsets_and_seq_counters(monkeypatch):
     calls = []
 
     async def flaky(pool, topic):
@@ -180,10 +245,63 @@ def test_saved_offsets_are_retried_until_postgres_answers(monkeypatch):
             raise OSError("database is down")
         return {0: 42}
 
+    async def last_seqs(pool):
+        return {(2, 3, AUDIO): 70000, (1, 1, AUDIO): 400, (3, 1, AUDIO): 9}
+
     monkeypatch.setattr(processor, "RETRY_SECONDS", 0)
     monkeypatch.setattr(processor.store, "load_offsets", flaky)
-    assert asyncio.run(processor.load_saved_offsets(None)) == {0: 42}
+    monkeypatch.setattr(processor.store, "load_last_seqs", last_seqs)
+
+    # device 2 moved here after another Processor saved more of it; device 1 never left
+    unwrapper = SeqUnwrapper()
+    unwrapper.last = {(2, 3, AUDIO): 69000, (1, 1, AUDIO): 500}
+    assert asyncio.run(processor.prepare_partitions(None, unwrapper)) == {0: 42}
     assert calls == [FRAMES, FRAMES]
+    assert unwrapper.last == {(2, 3, AUDIO): 70000, (1, 1, AUDIO): 500, (3, 1, AUDIO): 9}
+
+
+class FramesReader:
+    """
+    Stands in for the Processor's KafkaReader: hands out prepared batches, notes each
+    rewind, and ends the loop when it runs out.
+    """
+
+    def __init__(self, batches, log):
+        self.batches = list(batches)
+        self.log = log
+
+    async def next_batch(self, max_size):
+        if not self.batches:
+            raise StopLoop
+        return self.batches.pop(0), {2: (100, 1100)}
+
+    async def rewind(self):
+        self.log.append("rewind")
+
+
+def test_batch_saved_first_elsewhere_is_dropped_and_reading_goes_back(monkeypatch):
+    log = []
+    saves = [store.AlreadySaved("frames partition 2 already saved past offset 100"), None]
+
+    async def save_rows(pool, rows):
+        result = saves.pop(0)
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    async def publish(topic, event):
+        log.append(f"publish {topic}")
+
+    # every batch ends one conversation
+    monkeypatch.setattr(processor, "prepare_rows", lambda frames, unwrapper, tracker:
+                        processor.BatchRows(conversations=[(2, date(2026, 3, 14), 0, 100)]))
+    monkeypatch.setattr(processor, "save_rows", save_rows)
+
+    reader = FramesReader([["first"], ["again"]], log)
+    with pytest.raises(StopLoop):
+        asyncio.run(processor.run_processor(None, reader, SimpleNamespace(publish=publish), None, None))
+    # the dropped batch posts nothing: the Processor that saved it posts its conversations
+    assert log == ["rewind", f"publish {CONVERSATION_CLOSED}"]
 
 
 def test_commit_tells_kafka_the_events_are_handled():

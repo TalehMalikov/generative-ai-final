@@ -60,17 +60,14 @@ async def start_ingest(cfg, pool, kafka):
 
 async def start_processor(cfg, pool, kafka):
     """
-    Helper method for restoring the seq counters and reading frames from the saved offsets.
+    Helper method for reading frames from the saved offsets. Several Processors can run:
+    each time Kafka hands one partitions, it reloads the offsets and seq counters from Postgres.
 
     :return: Either error message in case of failure or (main loops, Kafka readers) in case of success.
     """
-    try:
-        unwrapper = SeqUnwrapper()
-        unwrapper.last.update(await store.load_last_seqs(pool))
-    except db.DB_ERRORS as e:
-        return f"cannot load the seq counters: {e}", None
+    unwrapper = SeqUnwrapper()
     error, reader = await start_reader(cfg.kafka_url, FRAMES, "processor",
-                                       functools.partial(processor.load_saved_offsets, pool))
+                                       functools.partial(processor.prepare_partitions, pool, unwrapper))
     if error:
         return error, None
     return None, ([("processor", processor.run_processor(pool, reader, kafka, unwrapper, ConversationTracker())),
