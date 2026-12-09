@@ -16,6 +16,11 @@ from collections import Counter
 from ..rules.frames import AUDIO, SENSOR
 from ..rules.report import AudioRow, SensorRow
 
+# a worker renews its claim on a transcription job this often...
+CLAIM_HEARTBEAT_SECONDS = 10
+# ...so a claim not renewed for this long belongs to a worker that is gone
+CLAIM_LEASE_SECONDS = 60
+
 # The unique keys are the frame identities (CONTRACT.md); a resent frame hits them and is skipped.
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS audio_frames (
@@ -44,7 +49,9 @@ CREATE TABLE IF NOT EXISTS reports (
 CREATE TABLE IF NOT EXISTS conversations (
     device_id int, day date, start_ms bigint, end_ms bigint,
     status text NOT NULL,                    -- PENDING, IN_PROGRESS, DONE or FAILED
-    transcript text, updated_at timestamptz NOT NULL,
+    transcript text,
+    updated_at timestamptz NOT NULL,         -- while IN_PROGRESS: the worker's last heartbeat
+    attempt int NOT NULL DEFAULT 0,          -- +1 on every claim: only that claim may save the result
     PRIMARY KEY (device_id, day, start_ms, end_ms));
 
 -- how far the Processor has read each Kafka partition, saved in the same transaction as the frames
@@ -331,14 +338,30 @@ async def claim_conversation(pool, device_id, day, start_ms, end_ms):
     Helper method for taking a waiting transcription job, so no other worker takes it too.
 
     :param pool: Connection pool
-    :return: True if this worker got it
+    :return: The claim's attempt number if this worker got it, else None
     """
-    claimed = await pool.fetchval(
-        """UPDATE conversations SET status = 'IN_PROGRESS', updated_at = now()
+    return await pool.fetchval(
+        """UPDATE conversations SET status = 'IN_PROGRESS', attempt = attempt + 1, updated_at = now()
            WHERE device_id = $1 AND day = $2 AND start_ms = $3 AND end_ms = $4 AND status = 'PENDING'
-           RETURNING true""",
+           RETURNING attempt""",
         device_id, day, start_ms, end_ms)
-    return bool(claimed)
+
+
+async def renew_claim(pool, device_id, day, start_ms, end_ms, attempt):
+    """
+    Helper method for a worker's heartbeat: tells that it is still working on the job.
+
+    :param pool: Connection pool
+    :param attempt: The attempt number claim_conversation returned
+    :return: True if the claim is still this worker's, False if the job was handed to another
+    """
+    renewed = await pool.fetchval(
+        """UPDATE conversations SET updated_at = now()
+           WHERE device_id = $1 AND day = $2 AND start_ms = $3 AND end_ms = $4
+             AND status = 'IN_PROGRESS' AND attempt = $5
+           RETURNING true""",
+        device_id, day, start_ms, end_ms, attempt)
+    return bool(renewed)
 
 
 async def load_conversation_audio(pool, device_id, day, start_ms, end_ms):
@@ -355,30 +378,45 @@ async def load_conversation_audio(pool, device_id, day, start_ms, end_ms):
     return [(r["ts_ms"], r["pcm"]) for r in rows]
 
 
-async def finish_conversation(pool, device_id, day, start_ms, end_ms, status, transcript):
+async def finish_conversation(pool, device_id, day, start_ms, end_ms, attempt, status, transcript):
     """
-    Helper method for saving a transcription job's result.
+    Helper method for saving a transcription job's result, only if the claim is still this
+    worker's: a worker whose claim ran out may still be working, and must not overwrite the new owner.
 
     :param pool: Connection pool
+    :param attempt: The attempt number claim_conversation returned
     :param status: DONE or FAILED
     :param transcript: The text, or None
-    :return: None
+    :return: True if saved, False if the job was handed to another worker
     """
-    await pool.execute(
-        """UPDATE conversations SET status = $5, transcript = $6, updated_at = now()
-           WHERE device_id = $1 AND day = $2 AND start_ms = $3 AND end_ms = $4""",
-        device_id, day, start_ms, end_ms, status, transcript)
+    saved = await pool.fetchval(
+        """UPDATE conversations SET status = $6, transcript = $7, updated_at = now()
+           WHERE device_id = $1 AND day = $2 AND start_ms = $3 AND end_ms = $4
+             AND status = 'IN_PROGRESS' AND attempt = $5
+           RETURNING true""",
+        device_id, day, start_ms, end_ms, attempt, status, transcript)
+    return bool(saved)
 
 
-async def release_conversations(pool):
+async def release_abandoned_conversations(pool, older_than_seconds, limit):
     """
-    Helper method for handing back jobs a previous run was working on when it stopped.
-    Only one Transcription service runs, so at its startup nothing can really be in progress.
+    Helper method for handing back jobs whose worker stopped renewing its claim (it crashed,
+    or was cut off), so another worker can take them.
 
     :param pool: Connection pool
-    :return: None
+    :param older_than_seconds: How long since the last heartbeat
+    :param limit: Most jobs to hand back in one go
+    :return: Records (device_id, day, start_ms, end_ms) of the jobs handed back
     """
-    await pool.execute("UPDATE conversations SET status = 'PENDING' WHERE status = 'IN_PROGRESS'")
+    # [2] SKIP LOCKED: a job a worker is saving right now is left alone
+    return await pool.fetch(
+        """UPDATE conversations SET status = 'PENDING', updated_at = now()
+           WHERE (device_id, day, start_ms, end_ms) IN (
+               SELECT device_id, day, start_ms, end_ms FROM conversations
+               WHERE status = 'IN_PROGRESS' AND updated_at < now() - make_interval(secs => $1)
+               ORDER BY updated_at LIMIT $2 FOR UPDATE SKIP LOCKED)
+           RETURNING device_id, day, start_ms, end_ms""",
+        older_than_seconds, limit)
 
 
 async def find_stuck_conversations(pool, older_than_seconds, limit):

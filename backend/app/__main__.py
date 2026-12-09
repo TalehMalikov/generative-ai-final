@@ -77,14 +77,11 @@ async def start_processor(cfg, pool, kafka):
 
 async def start_transcription(cfg, pool, kafka):
     """
-    Helper method for handing back jobs a previous run left in progress, then reading conversation-closed.
+    Helper method for reading conversation-closed. Several can run: each job is claimed by
+    one worker at a time, and the Scheduler hands back jobs whose worker stopped renewing its claim.
 
     :return: Either error message in case of failure or (main loops, Kafka readers) in case of success.
     """
-    try:
-        await store.release_conversations(pool)
-    except db.DB_ERRORS as e:
-        return f"cannot release transcription jobs: {e}", None
     error, reader = await start_reader(cfg.kafka_url, CONVERSATION_CLOSED, "transcription")
     if error:
         return error, None

@@ -97,10 +97,14 @@ services:
       replicas: 3
     depends_on: *ready
 
-  # Conversations to the transcriber, which is on the challenge network.
+  # Conversations to the transcriber, which is on the challenge network. Two copies, so one
+  # crashing does not stop transcription: a job's claim is renewed while it is worked on,
+  # and the Scheduler hands back one whose worker stopped renewing it.
   transcription:
     <<: *app
     command: ["transcription"]
+    deploy:
+      replicas: 2
     networks:
       - challenge
       - default

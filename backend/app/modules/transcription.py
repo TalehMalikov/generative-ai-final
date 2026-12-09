@@ -2,7 +2,9 @@
 #
 # Reads conversation-closed events from Kafka, sends each conversation's audio to
 # the provided transcriber, saves the text, and posts transcript-ready.
-# A few at a time; busy or restarting transcribers are waited out.
+# A few at a time; busy or restarting transcribers are waited out. Several copies can
+# run: a worker claims a job, renews the claim while it works (heartbeat), and saves
+# the result only if the claim is still its own.
 ##
 
 # =============================================================================
@@ -62,27 +64,57 @@ async def transcribe_conversation(pool, bus, url, event):
     """
     key = (event.device_id, event.day, event.start_ms, event.end_ms)
     # take the job, unless another worker has it or it is already done
-    if not await retry_db(store.claim_conversation, pool, *key):
+    attempt = await retry_db(store.claim_conversation, pool, *key)
+    if attempt is None:
         return None
-    frames = await retry_db(store.load_conversation_audio, pool, *key)
 
-    # build the audio and send it, piece by piece if it is over 300 s
-    pcm = build_pcm(frames)
-    error, text = await transcribe_pcm(url, pcm)
+    # renew the claim while working, so the Scheduler does not hand the job to another worker
+    heartbeat = asyncio.create_task(keep_claim(pool, key, attempt))
+    try:
+        frames = await retry_db(store.load_conversation_audio, pool, *key)
+        # build the audio and send it, piece by piece if it is over 300 s
+        pcm = build_pcm(frames)
+        error, text = await transcribe_pcm(url, pcm)
+    finally:
+        heartbeat.cancel()
     status = "FAILED" if error else "DONE"
 
-    await retry_db(store.finish_conversation, pool, *key, status, text)
+    # saved only if the claim is still this worker's
+    if not await retry_db(store.finish_conversation, pool, *key, attempt, status, text):
+        log_event(log, "transcript_discarded", logging.WARNING, device_id=event.device_id, date=event.day,
+                  start_ms=event.start_ms, attempt=attempt)
+        return None
     log_event(log, "transcript_saved", device_id=event.device_id, date=event.day, start_ms=event.start_ms,
-              seconds=round(len(pcm) / 32000, 1), status=status, error=error)
+              seconds=round(len(pcm) / 32000, 1), status=status, error=error, attempt=attempt)
     await bus.publish(TRANSCRIPT_READY, TranscriptReady(event.device_id, event.day))
     return None
+
+
+async def keep_claim(pool, key, attempt):
+    """
+    Helper method for the heartbeat: renews the job's claim every CLAIM_HEARTBEAT_SECONDS
+    until cancelled. A renewal Postgres misses is only logged: if they keep failing, the
+    claim runs out and the job goes to another worker, which is what should happen.
+
+    :param pool: Connection pool
+    :param key: (device_id, day, start_ms, end_ms)
+    :param attempt: The attempt number of this worker's claim
+    :return: None, once cancelled or once the job belongs to another worker
+    """
+    while True:
+        await asyncio.sleep(store.CLAIM_HEARTBEAT_SECONDS)
+        try:
+            if not await store.renew_claim(pool, *key, attempt):
+                log_event(log, "claim_lost", logging.WARNING, device_id=key[0], start_ms=key[2], attempt=attempt)
+                return None
+        except DB_ERRORS as e:
+            log_event(log, "heartbeat_failed", logging.WARNING, device_id=key[0], error=str(e))
 
 
 async def retry_db(call, *args):
     """
     Helper method for running one database call, retrying until Postgres answers.
-    A claimed job is only put back to PENDING at startup, so giving up here would
-    leave it IN_PROGRESS for good.
+    Giving up would leave a claimed job IN_PROGRESS until its claim runs out.
 
     :param call: A store function
     :param args: Its arguments
