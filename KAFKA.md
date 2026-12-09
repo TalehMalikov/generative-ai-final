@@ -1,7 +1,7 @@
 # The Kafka version
 
-After the submission I rebuilt the backend on this branch as the Kafka microservices from the
-target diagrams ([02](docs/diagrams/02-target-microservices-kafka.png),
+After the submission I rebuilt the backend on the `kafka` branch as the Kafka microservices
+from the target diagrams ([02](docs/diagrams/02-target-microservices-kafka.png),
 [04](docs/diagrams/04-target-kafka-event-flow.png)). The modules, the stream repair rules, the
 report and the tables are the ones in [DESIGN.md](DESIGN.md). What changed is how events travel,
 and how several copies of a service share the work without counting anything twice.

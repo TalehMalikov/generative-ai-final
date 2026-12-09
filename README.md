@@ -3,9 +3,9 @@
 Takes the phones' raw TCP streams, repairs them, transcribes the conversations, and serves
 each device's day as JSON over HTTPS. How it works: [DESIGN.md](DESIGN.md).
 
-This is the `kafka` branch, built after the submission: the same backend as Kafka
+This is the Kafka version, built after the submission: the same backend as Kafka
 microservices, with several copies of the Processor and Transcription. How they share the work:
-[KAFKA.md](KAFKA.md). The submitted version is on `backend`.
+[KAFKA.md](KAFKA.md). The submitted version is on the `backend` branch.
 
 ## Requirements
 
@@ -16,8 +16,8 @@ microservices, with several copies of the Processor and Transcription. How they 
 ## Run
 
 ```
-git clone -b kafka https://github.com/NodeGlobe/backend-challenge-v2-talehmalikov.git
-cd backend-challenge-v2-talehmalikov
+git clone https://github.com/TalehMalikov/wearable-platform.git
+cd wearable-platform
 docker compose up --build -d backend
 ```
 
@@ -71,6 +71,7 @@ bash scripts/crash-test.sh processor 2   # kills one Processor mid-stream, then 
 
 ## Branches
 
-- `backend`: the submitted code, also merged into `main`.
-- `kafka` (this one): the Kafka microservices version, built after the submission
-  ([KAFKA.md](KAFKA.md)). It isn't part of the submission.
+- `main`: the latest version, now the Kafka one.
+- `backend`: the submitted code.
+- `kafka`: where the Kafka microservices version was built after the submission
+  ([KAFKA.md](KAFKA.md)), then merged into `main`.
