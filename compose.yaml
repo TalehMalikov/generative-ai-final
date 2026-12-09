@@ -126,6 +126,19 @@ services:
     command: ["scheduler"]
     depends_on: *ready
 
+  # The AI image: the same code plus the AI packages and the embedding model.
+  # Splits each new transcript into chunks, embeds them and saves them in pgvector.
+  indexer:
+    <<: *app
+    build:
+      context: ./backend
+      args:
+        REQUIREMENTS: requirements-ai.txt
+        EMBEDDING_MODEL: BAAI/bge-small-en-v1.5
+    image: wearable-ai
+    command: ["indexer"]
+    depends_on: *ready
+
   # The summary API, plain HTTP behind the gateway.
   api:
     <<: *app
@@ -139,9 +152,10 @@ services:
       timeout: 3s
       retries: 30
 
-  # Our database. Only on the default network, so the emulator and validator cannot reach it.
+  # Our database, with pgvector for the transcript embeddings.
+  # Only on the default network, so the emulator and validator cannot reach it.
   postgres:
-    image: postgres:17.12-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+    image: pgvector/pgvector:pg17@sha256:5b07d56d9dff59b4dcfa6bb385f1870c9c4a2f30389bab4444e8d361e0739061
     environment:
       POSTGRES_USER: "${POSTGRES_USER:-backend}"
       POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-backend}"

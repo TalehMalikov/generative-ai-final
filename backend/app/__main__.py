@@ -23,7 +23,7 @@ import uvicorn
 from .modules import api, ingest, processor, scheduler, summary, transcription
 from .rules.conversations import ConversationTracker
 from .rules.repair import SeqUnwrapper
-from .shared import db, store
+from .shared import db, store, vectors
 from .shared.config import load_config
 from .shared.events import CONVERSATION_CLOSED, DAY_CLOSED, FRAMES, TRANSCRIPT_READY
 from .shared.kafka import start_publisher, start_reader
@@ -41,6 +41,7 @@ async def migrate(pool):
     """
     try:
         await store.create_schema(pool)
+        await vectors.create_schema(pool)
         return None
     except db.DB_ERRORS as e:
         return f"database setup error: {e}"
@@ -116,9 +117,27 @@ async def start_scheduler(cfg, pool, kafka):
     return None, ([("scheduler", scheduler.run_scheduler(pool, kafka, cfg.scheduler_interval_seconds))], [])
 
 
+async def start_indexer(cfg, pool, kafka):
+    """
+    Helper method for loading the embedding model and reading transcript-ready in its own consumer group.
+
+    :return: Either error message in case of failure or (main loops, Kafka readers) in case of success.
+    """
+    # imported here: only the AI image has the packages it needs
+    from .modules import indexer
+    from .shared.embeddings import load_embedder
+    error, embedder = load_embedder()
+    if error:
+        return error, None
+    error, reader = await start_reader(cfg.kafka_url, TRANSCRIPT_READY, "indexer")
+    if error:
+        return error, None
+    return None, ([("indexer", indexer.run_indexer(pool, reader, embedder))], [reader])
+
+
 # the services that talk through Kafka, and how each one starts
 KAFKA_SERVICES = {"ingest": start_ingest, "processor": start_processor, "transcription": start_transcription,
-                  "summary": start_summary, "scheduler": start_scheduler}
+                  "summary": start_summary, "scheduler": start_scheduler, "indexer": start_indexer}
 SERVICES = ("migrate", "api", *KAFKA_SERVICES)
 
 
