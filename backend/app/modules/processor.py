@@ -46,8 +46,9 @@ async def run_processor(pool, reader, bus, unwrapper, tracker):
     """
     Main loop: takes frames from Kafka in batches and saves each batch with its offsets,
     retrying until it is saved, so a database outage only makes the Processor fall behind
-    in Kafka and never drops frames. A batch another Processor saved first is dropped, and
-    reading goes on from the saved offsets. Conversations that ended are posted only after they are saved.
+    in Kafka and never drops frames. A handover of its partitions waits for the batch being
+    saved. A batch another Processor saved first is dropped, and reading goes on from the
+    saved offsets. Conversations that ended are posted only after they are saved.
 
     :param pool: Connection pool
     :param reader: KafkaReader on the frames topic
@@ -58,17 +59,19 @@ async def run_processor(pool, reader, bus, unwrapper, tracker):
     """
     while True:
         frames, offsets = await reader.next_batch(BATCH_SIZE)
-        rows = prepare_rows(frames, unwrapper, tracker)
-        rows.offsets = offsets
-        try:
-            while error := await save_rows(pool, rows):
-                log_event(log, "batch_retry", logging.WARNING, error=error)
-                await asyncio.sleep(RETRY_SECONDS)
-        except store.AlreadySaved as e:
-            # these partitions moved during the batch, and their new Processor saved it first
-            log_event(log, "batch_already_saved", logging.WARNING, error=str(e))
-            await reader.rewind()
-            continue
+        # a handover of these partitions waits until this batch is saved
+        async with reader.saving():
+            rows = prepare_rows(frames, unwrapper, tracker)
+            rows.offsets = offsets
+            try:
+                while error := await save_rows(pool, rows):
+                    log_event(log, "batch_retry", logging.WARNING, error=error)
+                    await asyncio.sleep(RETRY_SECONDS)
+            except store.AlreadySaved as e:
+                # these partitions moved during the batch, and their new Processor saved it first
+                log_event(log, "batch_already_saved", logging.WARNING, error=str(e))
+                await reader.rewind()
+                continue
         log_event(log, "batch_saved", logging.DEBUG, audio=len(rows.audio), sensors=len(rows.sensors))
         for device_id, day, start_ms, end_ms in rows.conversations:
             await bus.publish(CONVERSATION_CLOSED, ConversationClosed(device_id, day, start_ms, end_ms))

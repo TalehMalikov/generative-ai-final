@@ -16,6 +16,8 @@
 #     https://aiokafka.readthedocs.io/en/stable/consumer.html
 # [3] aiokafka consumer, section "Local state and storing offsets outside of Kafka"
 #     (rebalance listener + seek): https://aiokafka.readthedocs.io/en/stable/consumer.html
+# [4] aiokafka API, AIOKafkaConsumer (rebalance_timeout_ms) and ConsumerRebalanceListener:
+#     https://aiokafka.readthedocs.io/en/stable/api.html
 
 import asyncio
 import itertools
@@ -35,6 +37,9 @@ MAX_BATCH_BYTES = 256 * 1024
 LINGER_MS = 5
 # how long one read waits for events before asking again
 POLL_MS = 1000
+# how long a handover waits for the batch being saved: well under the 10 s Kafka gives
+# a reader to rejoin once a handover starts ([4] rebalance_timeout_ms = session_timeout_ms)
+HANDOVER_SECONDS = 5
 
 log = logging.getLogger("kafka")
 
@@ -118,6 +123,15 @@ class KafkaReader:
                 batch.append(event)
         return batch, offsets
 
+    def saving(self):
+        """
+        Helper method for marking a batch as being saved: hold it (async with) while the
+        batch is saved, so a handover of its partitions waits for the save to finish.
+
+        :return: The lock of SeekToSaved
+        """
+        return self.listener.saving
+
     async def rewind(self):
         """
         Helper method for going back to the offsets saved in Postgres, e.g. after a batch
@@ -156,12 +170,14 @@ class SeekToSaved(ConsumerRebalanceListener):
     """
     Whenever Kafka gives the reader partitions, moves it to the offsets saved in Postgres,
     so it goes on right after the last saved batch. A partition with nothing saved yet
-    starts from its oldest event.
+    starts from its oldest event. Whenever Kafka takes partitions away, first waits for
+    the batch being saved, so the next owner reads on from after it.
     """
 
     def __init__(self, consumer, load_offsets):
         self.consumer = consumer
         self.load_offsets = load_offsets
+        self.saving = asyncio.Lock()   # held while a batch is saved
 
     async def on_partitions_assigned(self, assigned):
         """
@@ -180,8 +196,26 @@ class SeekToSaved(ConsumerRebalanceListener):
                   saved_offsets=offsets)
 
     async def on_partitions_revoked(self, revoked):
-        # with one Processor there is nothing to hand over yet
-        pass
+        """
+        Helper method for a clean handover: waits until the batch being saved is saved, so
+        the next owner loads offsets after it and throws nothing away. Gives up after
+        HANDOVER_SECONDS (e.g. Postgres is down and the save keeps retrying), because Kafka
+        drops a reader that takes too long to rejoin. The offset fence still refuses a
+        batch saved twice.
+
+        :param revoked: TopicPartitions taken from this reader
+        :return: None
+        """
+        partitions = sorted(p.partition for p in revoked)
+        try:
+            # [4] Kafka hands these partitions to another reader only after this returns
+            await asyncio.wait_for(self.saving.acquire(), HANDOVER_SECONDS)
+        except TimeoutError:
+            log_event(log, "kafka_handover_timeout", logging.WARNING, partitions=partitions,
+                      waited_seconds=HANDOVER_SECONDS)
+            return
+        self.saving.release()
+        log_event(log, "kafka_partitions_revoked", partitions=partitions)
 
 
 async def start_reader(url, topic, group, load_offsets=None):

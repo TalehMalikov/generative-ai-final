@@ -3,9 +3,10 @@
 # Tests for the Kafka publisher and reader with a fake producer and consumer, so no
 # broker is needed: events go out as protobuf keyed by device, a lost event is logged,
 # the reader hands back decoded batches with their offsets, the Processor saves those
-# offsets in the same transaction as the frames, a restart goes on from them, a batch
-# another Processor saved first is dropped, and readers whose work is safe to repeat
-# commit their offsets to Kafka after the work.
+# offsets in the same transaction as the frames, a restart goes on from them, a handover
+# waits for the batch being saved (but not forever), a batch another Processor saved
+# first is dropped, and readers whose work is safe to repeat commit their offsets to
+# Kafka after the work.
 # Run using: python -m pytest  (from backend/)
 ##
 
@@ -23,7 +24,7 @@ from aiokafka.errors import CommitFailedError
 from app.modules import processor
 from app.rules.frames import AUDIO, Frame
 from app.rules.repair import SeqUnwrapper
-from app.shared import store
+from app.shared import kafka, store
 from app.shared.codec import decode, encode
 from app.shared.events import CONVERSATION_CLOSED, DAY_CLOSED, FRAMES, DayClosed
 from app.shared.kafka import KafkaPublisher, KafkaReader, SeekToSaved, log_failed_delivery, run_consumer
@@ -260,6 +261,39 @@ def test_handed_over_partitions_reload_offsets_and_seq_counters(monkeypatch):
     assert unwrapper.last == {(2, 3, AUDIO): 70000, (1, 1, AUDIO): 500, (3, 1, AUDIO): 9}
 
 
+def test_handover_waits_for_the_batch_being_saved():
+    listener = SeekToSaved(None, None)
+    log = []
+
+    async def save_batch():
+        async with listener.saving:
+            await asyncio.sleep(0.05)
+            log.append("saved")
+
+    async def run():
+        saving = asyncio.create_task(save_batch())
+        await asyncio.sleep(0)   # the save starts first
+        await listener.on_partitions_revoked([TopicPartition(FRAMES, 2)])
+        log.append("handed over")
+        await saving
+
+    asyncio.run(run())
+    assert log == ["saved", "handed over"]
+
+
+def test_handover_gives_up_on_a_save_that_hangs(monkeypatch, caplog):
+    monkeypatch.setattr(kafka, "HANDOVER_SECONDS", 0.05)
+    listener = SeekToSaved(None, None)
+
+    async def run():
+        # Postgres is down, so the batch keeps retrying and never lets go
+        await listener.saving.acquire()
+        await listener.on_partitions_revoked([TopicPartition(FRAMES, 2)])
+
+    asyncio.run(run())
+    assert "kafka_handover_timeout" in caplog.text
+
+
 class FramesReader:
     """
     Stands in for the Processor's KafkaReader: hands out prepared batches, notes each
@@ -269,14 +303,35 @@ class FramesReader:
     def __init__(self, batches, log):
         self.batches = list(batches)
         self.log = log
+        self.lock = asyncio.Lock()
 
     async def next_batch(self, max_size):
         if not self.batches:
             raise StopLoop
         return self.batches.pop(0), {2: (100, 1100)}
 
+    def saving(self):
+        return self.lock
+
     async def rewind(self):
         self.log.append("rewind")
+
+
+def test_processor_holds_the_handover_lock_while_it_saves(monkeypatch):
+    log = []
+    reader = FramesReader([["frames"]], log)
+
+    async def save_rows(pool, rows):
+        log.append(f"saving, handover waits: {reader.lock.locked()}")
+
+    monkeypatch.setattr(processor, "prepare_rows", lambda frames, unwrapper, tracker: processor.BatchRows())
+    monkeypatch.setattr(processor, "save_rows", save_rows)
+
+    with pytest.raises(StopLoop):
+        asyncio.run(processor.run_processor(None, reader, None, None, None))
+    assert log == ["saving, handover waits: True"]
+    # let go once saved, so a handover between batches does not wait
+    assert not reader.lock.locked()
 
 
 def test_batch_saved_first_elsewhere_is_dropped_and_reading_goes_back(monkeypatch):
