@@ -2,7 +2,7 @@
 #
 # Asks the assistant every question in questions.json, once per model, and writes
 # what each got right to results.md. Needs the stack running (docker compose up -d ui).
-# Usage: python eval/run.py [claude|openai ...]
+# Usage: python eval/run.py [claude|openai ...]   (EVAL_NAME=x writes results-x.md instead)
 ##
 
 # =============================================================================
@@ -11,6 +11,7 @@
 # [0] Lecture 1, "People are bad judges of AI intelligence": score against fixed answers
 
 import json
+import os
 import sys
 import time
 import urllib.error
@@ -83,7 +84,9 @@ def main():
                 t["sources"] += 1
                 t["source"] += checks["source"]
             marks = " ".join(f"{k}:{'ok' if v else 'NO'}" for k, v in checks.items() if v is not None)
-            rows.append(f"| {case['id']} | {provider} | {marks} | {answer['answer'].replace('|', '/')} |")
+            why = f" (failed: {'; '.join(answer['problems'])})" if answer["problems"] else ""
+            text = " ".join(f"{answer['answer']}{why}".split()).replace("|", "/")
+            rows.append(f"| {case['id']} | {provider} | {marks} | {text} |")
             print(case["id"], provider, marks, f"{seconds:.1f}s")
 
     # write the table
@@ -96,7 +99,8 @@ def main():
         lines.append(f"| {p} | {t['route']}/{n} | {t['answer']}/{n} | {t['source']}/{t['sources']} | "
                      f"{t['verified']}/{n} | {t['rewritten']} | {t['errors']} | {t['seconds'] / done:.1f} |")
     lines += ["", "| question | model | checks | answer |", "|---|---|---|---|", *rows, ""]
-    (HERE / "results.md").write_text("\n".join(lines), encoding="utf-8", newline="\n")
+    name = os.environ.get("EVAL_NAME")
+    (HERE / (f"results-{name}.md" if name else "results.md")).write_text("\n".join(lines), encoding="utf-8", newline="\n")
     print("\n".join(lines[4:4 + 2 + len(providers)]))
 
 

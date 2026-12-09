@@ -47,7 +47,7 @@ def test_a_quote_that_is_not_in_the_cited_excerpt_fails():
     assert problems == ['the quote "scheduled for next month" is not in the excerpts it cites']
     # changed words fail too, while case and punctuation do not matter
     assert check_search_answer('"Scheduled for next week" [1].', SOURCES)
-    assert check_search_answer('"DAD’S been asking about his checkup!" [1].', SOURCES) == []
+    assert check_search_answer('"DAD\u2019S been asking about his checkup!" [1].', SOURCES) == []
 
 
 def test_not_found_needs_no_citations():
@@ -63,6 +63,8 @@ def test_contact_details_are_removed_but_dates_and_times_stay():
     text = "Call me on 312-555-0147 or +1 (773) 555 0199, or mail jo.doe@example.com on 2026-03-14 at 08:05."
     assert redact(text) == ("Call me on [number removed] or [number removed], "
                             "or mail [email removed] on 2026-03-14 at 08:05.")
+    # found in the first eval: a date followed by a time looked like a phone number
+    assert redact("From 2026-03-14 07:05 to 07:06.") == "From 2026-03-14 07:05 to 07:06."
 
 
 def test_the_router_reply_is_read_leniently_and_defaults_to_search():

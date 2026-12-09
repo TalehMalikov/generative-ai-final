@@ -173,7 +173,9 @@ async def answer_from_table(pool, device_id, question, provider):
     if error:
         return error, None
     answer, problems, attempts = checked
-    return None, result("STATS", provider, answer, problems, [{"n": 1, "table": table, "cited": True}], attempts)
+    # no redaction here: the table holds only dates and times, no one's words
+    return None, result("STATS", provider, answer, problems, [{"n": 1, "table": table, "cited": True}], attempts,
+                        hide_contacts=False)
 
 
 async def generate_checked(provider, system, prompt, check):
@@ -196,15 +198,17 @@ async def generate_checked(provider, system, prompt, check):
     return None, (answer, problems, attempt)
 
 
-def result(route, provider, answer, problems, sources, attempts):
+def result(route, provider, answer, problems, sources, attempts, hide_contacts=True):
     """
     Helper method for the response body. A NOT_FOUND reply becomes a plain sentence, and
     contact details are removed from what is shown.
 
+    :param hide_contacts: False for answers that cannot hold anyone's words
     :return: The answer dict
     """
     text = prompts.NOTHING_FOUND if answer.strip() == prompts.NOT_FOUND else answer
-    return {"route": route.lower(), "provider": provider, "answer": redact(text), "verified": not problems,
+    text = redact(text) if hide_contacts else text
+    return {"route": route.lower(), "provider": provider, "answer": text, "verified": not problems,
             "problems": problems, "attempts": attempts, "sources": sources}
 
 ### EOF
