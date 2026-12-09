@@ -52,8 +52,10 @@ async def devices(request: Request):
     except DB_ERRORS as e:
         log_event(log, "devices_error", logging.WARNING, error=str(e))
         return JSONResponse({"error": "database unavailable"}, status_code=503)
-    return {"devices": [dict(r) for r in rows], "providers": list(llm.PROVIDERS),
-            "default_provider": llm.default_provider()}
+    ready = llm.ready_providers()
+    default = llm.default_provider()
+    return {"devices": [dict(r) for r in rows], "providers": ready,
+            "default_provider": default if default in ready else (ready or [default])[0]}
 
 
 @app.post("/v1/ask")

@@ -140,4 +140,13 @@ def test_bad_requests_are_rejected_before_any_model_is_called():
                  {"device_id": True, "question": "hi"}):
         assert client.post("/v1/ask", json=body).status_code == 400
 
+
+def test_only_models_with_a_key_are_offered(monkeypatch):
+    from app.shared import llm
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setenv("OPENAI_API_KEY", "test")
+    assert llm.ready_providers() == ["openai"]
+    monkeypatch.delenv("OPENAI_API_KEY")
+    assert llm.ready_providers() == []
+
 ### EOF

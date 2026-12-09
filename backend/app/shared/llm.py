@@ -33,14 +33,23 @@ log = logging.getLogger("llm")
 clients = {}
 
 
+def ready_providers():
+    """
+    Helper method for the providers whose key is set, so the UI offers only those.
+
+    :return: List of "claude" and/or "openai"
+    """
+    return [p for p in PROVIDERS if os.environ.get(KEYS[p])]
+
+
 def default_provider():
     """
     Helper method for reading the provider used when a request names none.
 
     :return: "claude" or "openai"
     """
-    provider = os.environ.get("LLM_PROVIDER", "claude").lower()
-    return provider if provider in PROVIDERS else "claude"
+    provider = os.environ.get("LLM_PROVIDER", "openai").lower()
+    return provider if provider in PROVIDERS else "openai"
 
 
 def get_client(provider):

@@ -118,10 +118,13 @@ def main():
     if not info["devices"]:
         st.warning("No conversations are indexed yet.")
         return
+    if not info["providers"]:
+        st.warning("No model is set up: add OPENAI_API_KEY or ANTHROPIC_API_KEY to .env.")
+        return
     with st.sidebar:
         device_id = st.selectbox("Device", [d["device_id"] for d in info["devices"]],
                                  format_func=lambda d: f"Device {d}")
-        compare = st.toggle("Ask both models")
+        compare = len(info["providers"]) > 1 and st.toggle("Ask both models")
         provider = None if compare else st.radio(
             "Model", info["providers"], index=info["providers"].index(info["default_provider"]),
             format_func=lambda p: {"claude": "Claude", "openai": "OpenAI"}.get(p, p))
