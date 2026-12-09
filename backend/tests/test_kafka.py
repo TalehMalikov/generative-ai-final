@@ -2,8 +2,9 @@
 #
 # Tests for the Kafka publisher and reader with a fake producer and consumer, so no
 # broker is needed: events go out as protobuf keyed by device, a lost event is logged,
-# the reader hands back decoded batches with their offsets, the Processor saves those
-# offsets in the same transaction as the frames, a restart goes on from them, a handover
+# the reader hands back decoded batches with their offsets, drops what it reads before a
+# handover's seek, the Processor saves those offsets in the same transaction as the
+# frames, a restart goes on from them, a handover
 # waits for the batch being saved (but not forever), a batch another Processor saved
 # first is dropped, and readers whose work is safe to repeat commit their offsets to
 # Kafka after the work.
@@ -109,6 +110,35 @@ def test_reader_skips_and_logs_a_message_it_cannot_decode(caplog):
     # the skipped message is part of the batch's range too
     assert offsets == {0: (5, 7)}
     assert "kafka_bad_message" in caplog.text
+
+
+class SeekingConsumer(FakeConsumer):
+    """
+    A FakeConsumer whose handover finishes its seeks between the first read and the second.
+    """
+
+    def __init__(self, reads):
+        super().__init__(reads)
+        self.reads_given = 0
+
+    async def getmany(self, timeout_ms, max_records):
+        self.listener.ready = self.reads_given > 0
+        self.reads_given += 1
+        return await super().getmany(timeout_ms, max_records)
+
+
+def test_reader_drops_what_it_reads_before_the_seek_to_saved_offsets(caplog):
+    consumer = SeekingConsumer([
+        # aiokafka fetches from the oldest event while the saved offsets load
+        {"p2": [record(encode(frame(0)), 2, 0), record(encode(frame(1)), 2, 1)]},
+        {"p2": [record(encode(frame(1100)), 2, 1100)]},
+    ])
+    consumer.listener = SeekToSaved(consumer, None)
+    with caplog.at_level(logging.INFO, logger="kafka"):
+        batch, offsets = asyncio.run(KafkaReader(consumer, FRAMES, consumer.listener).next_batch(1000))
+    assert batch == [frame(1100)]
+    assert offsets == {2: (1100, 1101)}
+    assert "kafka_early_read_dropped" in caplog.text
 
 
 class FakePool:
@@ -219,10 +249,13 @@ def test_assigned_partitions_go_on_from_their_saved_offsets():
     async def load_offsets():
         return {0: 42, 2: 8}
 
-    # partition 1 has nothing saved yet, so it is left to start from its oldest event
+    # partition 1 has nothing saved yet, so it starts from its oldest event
     assigned = [TopicPartition(FRAMES, 0), TopicPartition(FRAMES, 1), TopicPartition(FRAMES, 2)]
-    asyncio.run(SeekToSaved(consumer, load_offsets).on_partitions_assigned(assigned))
-    assert seeks == [(0, 42), (2, 8)]
+    listener = SeekToSaved(consumer, load_offsets)
+    asyncio.run(listener.on_partitions_assigned(assigned))
+    assert seeks == [(0, 42), (1, 0), (2, 8)]
+    # every partition is in place, so the reader keeps what it reads from now on
+    assert listener.ready
 
 
 def test_rewind_goes_back_to_the_saved_offsets():
@@ -263,6 +296,7 @@ def test_handed_over_partitions_reload_offsets_and_seq_counters(monkeypatch):
 
 def test_handover_waits_for_the_batch_being_saved():
     listener = SeekToSaved(None, None)
+    listener.ready = True
     log = []
 
     async def save_batch():
@@ -279,6 +313,8 @@ def test_handover_waits_for_the_batch_being_saved():
 
     asyncio.run(run())
     assert log == ["saved", "handed over"]
+    # reads wait for the next assignment's seeks
+    assert not listener.ready
 
 
 def test_handover_gives_up_on_a_save_that_hangs(monkeypatch, caplog):

@@ -18,6 +18,9 @@
 #     (rebalance listener + seek): https://aiokafka.readthedocs.io/en/stable/consumer.html
 # [4] aiokafka API, AIOKafkaConsumer (rebalance_timeout_ms) and ConsumerRebalanceListener:
 #     https://aiokafka.readthedocs.io/en/stable/api.html
+# [5] aiokafka 0.15 source, GroupCoordinator._on_join_complete: fetching resumes
+#     (assign_from_subscribed) before on_partitions_assigned is awaited:
+#     https://github.com/aio-libs/aiokafka/blob/master/aiokafka/consumer/group_coordinator.py
 
 import asyncio
 import itertools
@@ -102,6 +105,8 @@ class KafkaReader:
         Helper method for taking a batch: waits for at least one event,
         then takes whatever else has already arrived, up to max_size.
         A message that cannot be decoded is logged and skipped, so it cannot block the topic.
+        Whatever arrives before a handover's seek to the saved offsets is dropped and read
+        again from them.
 
         :param max_size: Largest batch
         :return: List of events, and dict of partition to (its first offset in the batch,
@@ -111,6 +116,12 @@ class KafkaReader:
         while not batch:
             # [2] records grouped by partition, each partition's in order
             records = await self.consumer.getmany(timeout_ms=POLL_MS, max_records=max_size)
+            if self.listener and not self.listener.ready:
+                # [5] fetched before the seek, so from the oldest event: the seek moves the
+                # reader to the saved offsets, and reading goes on from there
+                drop_early_read(records)
+                offsets = {}
+                continue
             for record in itertools.chain.from_iterable(records.values()):
                 # skipped messages move the offset too, so they are not read again
                 first = offsets.get(record.partition, (record.offset,))[0]
@@ -178,20 +189,24 @@ class SeekToSaved(ConsumerRebalanceListener):
         self.consumer = consumer
         self.load_offsets = load_offsets
         self.saving = asyncio.Lock()   # held while a batch is saved
+        self.ready = False             # False from a handover until every partition is at its saved offset
 
     async def on_partitions_assigned(self, assigned):
         """
         Helper method for seeking every assigned partition to its saved offset.
-        Kafka waits for this to finish before the reader gets any events.
+        aiokafka starts fetching before this finishes, so until it does, the reader
+        drops what it reads (see next_batch).
 
         :param assigned: TopicPartitions now read by this reader
         :return: None
         """
         offsets = await self.load_offsets()
         for partition in assigned:
-            if partition.partition in offsets:
-                # [3]
-                self.consumer.seek(partition, offsets[partition.partition])
+            # [3] nothing saved yet: from offset 0, or the oldest event Kafka still keeps
+            # (auto_offset_reset). Every partition is moved, since early reads are dropped
+            self.consumer.seek(partition, offsets.get(partition.partition, 0))
+        # the seeks above dropped every early read, so what comes next is from the saved offsets
+        self.ready = True
         log_event(log, "kafka_partitions_assigned", partitions=sorted(p.partition for p in assigned),
                   saved_offsets=offsets)
 
@@ -207,6 +222,8 @@ class SeekToSaved(ConsumerRebalanceListener):
         :return: None
         """
         partitions = sorted(p.partition for p in revoked)
+        # whatever is read from here on waits for the next assignment's seeks
+        self.ready = False
         try:
             # [4] Kafka hands these partitions to another reader only after this returns
             await asyncio.wait_for(self.saving.acquire(), HANDOVER_SECONDS)
@@ -262,6 +279,19 @@ async def run_consumer(reader, batch_size, handle):
         if error:
             # the partition moved to another reader, which will handle these events again
             log_event(log, "kafka_commit_failed", logging.WARNING, error=error)
+
+
+def drop_early_read(records):
+    """
+    Helper method for logging a read that came before a handover's seek to the saved offsets.
+
+    :param records: What getmany returned: dict of partition to its records
+    :return: None
+    """
+    dropped = list(itertools.chain.from_iterable(records.values()))
+    if dropped:
+        log_event(log, "kafka_early_read_dropped", records=len(dropped),
+                  partitions=sorted({record.partition for record in dropped}))
 
 
 def log_failed_delivery(delivery):
