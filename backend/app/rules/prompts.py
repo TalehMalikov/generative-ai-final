@@ -44,6 +44,15 @@ Rules:
    reply with exactly: {NOT_FOUND}
 2. At most three sentences, plain text."""
 
+JUDGE = """You check an answer against the transcript excerpts it cites. The transcripts do not
+label speakers: the user, who wears the recording device, is one of the people talking, and
+"you" or "I" in the answer means the user. For each sentence, ask whether a careful reader of
+its excerpts would agree with it. A sentence is unsupported only if the excerpts say something
+different (for example a different person, day or time) or say nothing about it.
+
+Reply with exactly SUPPORTED if every sentence is supported. Otherwise write one line per
+unsupported sentence: UNSUPPORTED: <the sentence> - <why, in a few words>"""
+
 FIX = """Your answer failed these checks:
 {problems}
 Write the answer again, following the rules."""
@@ -61,9 +70,18 @@ def search_prompt(sources, question):
     :param question: The user's question
     :return: The prompt text
     """
-    excerpts = "\n\n".join(f'<excerpt n="{s["n"]}" date="{s["day"]}" time="{s["time"]} UTC">\n{s["text"]}\n</excerpt>'
-                           for s in sources)
-    return f"{excerpts}\n\nQuestion: {question}"
+    return f"{excerpts(sources)}\n\nQuestion: {question}"
+
+
+def excerpts(sources):
+    """
+    Helper method for writing excerpts in tags, so the model can tell them from instructions.
+
+    :param sources: List of dicts with n, day, time and text
+    :return: The excerpts as text
+    """
+    return "\n\n".join(f'<excerpt n="{s["n"]}" date="{s["day"]}" time="{s["time"]} UTC">\n{s["text"]}\n</excerpt>'
+                         for s in sources)
 
 
 def stats_prompt(table, question):
@@ -103,6 +121,29 @@ def stats_table(rows):
               "date | start | end | minutes"]
     lines += [f"{d} | {clock(start)} | {clock(end)} | {m}" for d, start, end, m in minutes]
     return "\n".join(lines)
+
+
+def judge_prompt(sources, answer):
+    """
+    Helper method for the meaning check: only the excerpts the answer cites, then the answer.
+
+    :param sources: The cited excerpts, dicts with n, day, time and text
+    :param answer: The answer to check
+    :return: The prompt text
+    """
+    return f"{excerpts(sources)}\n\nAnswer to check:\n{answer}"
+
+
+def parse_judgement(reply):
+    """
+    Helper method for reading the meaning check. A reply that is neither SUPPORTED nor a list
+    of UNSUPPORTED lines counts as passing: the string checks have already passed.
+
+    :param reply: The judge's reply
+    :return: List of problems, empty if the answer passes
+    """
+    return [f"not supported by its excerpts: {line.split(':', 1)[1].strip()}"
+            for line in reply.splitlines() if line.strip().upper().startswith("UNSUPPORTED:")]
 
 
 def fix_prompt(problems):

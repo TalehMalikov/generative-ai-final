@@ -2,7 +2,8 @@
 #
 # Asks the assistant every question in questions.json, once per model, and writes
 # what each got right to results.md. Needs the stack running (docker compose up -d ui).
-# Usage: python eval/run.py [claude|openai ...]   (EVAL_NAME=x writes results-x.md instead)
+# Usage: python eval/run.py [claude|openai ...]
+#   EVAL_NAME=x writes results-x.md; EVAL_REPEAT=3 asks every question 3 times (models vary)
 ##
 
 # =============================================================================
@@ -59,7 +60,8 @@ def main():
     Main entry point: every question for every model, then the results table.
     """
     providers = sys.argv[1:] or ["claude", "openai"]
-    cases = json.loads((HERE / "questions.json").read_text())
+    repeat = int(os.environ.get("EVAL_REPEAT", "1"))
+    cases = json.loads((HERE / "questions.json").read_text()) * repeat
     rows, totals = [], {p: {"route": 0, "answer": 0, "source": 0, "sources": 0, "verified": 0,
                             "rewritten": 0, "seconds": 0.0, "errors": 0} for p in providers}
 
@@ -91,7 +93,8 @@ def main():
 
     # write the table
     n = len(cases)
-    lines = ["# Assistant evaluation", "", f"{n} questions (eval/questions.json), asked once per model.", "",
+    lines = ["# Assistant evaluation", "",
+             f"{n // repeat} questions (eval/questions.json), each asked {repeat} time(s) per model: {n} answers.", "",
              "| model | right route | right answer | right source cited | passed the checks | rewritten | errors | seconds per question |",
              "|---|---|---|---|---|---|---|---|"]
     for p, t in totals.items():

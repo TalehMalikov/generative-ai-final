@@ -23,6 +23,7 @@ from .logs import log_event
 PROVIDERS = ("claude", "openai")
 CLAUDE_MODEL = "claude-opus-5-5"
 OPENAI_MODEL = os.environ.get("OPENAI_MODEL", "gpt-5.5")
+OPENAI_JUDGE_MODEL = os.environ.get("OPENAI_JUDGE_MODEL") or OPENAI_MODEL   # checks answers; may be stronger
 MAX_TOKENS = 16000                       # thinking and answer together
 KEYS = {"claude": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY"}
 
@@ -59,7 +60,7 @@ def get_client(provider):
     return None, clients[provider]
 
 
-async def ask(provider, system, turns, effort):
+async def ask(provider, system, turns, effort, judge=False):
     """
     Helper method for one model call.
 
@@ -67,6 +68,7 @@ async def ask(provider, system, turns, effort):
     :param system: The instructions
     :param turns: List of (role, text), role "user" or "assistant", ending with the user's
     :param effort: "low" for quick choices, "medium" for answers
+    :param judge: True when checking an answer: OpenAI then uses OPENAI_JUDGE_MODEL
     :return: Either error message in case of failure or the reply text in case of success.
     """
     error, client = get_client(provider)
@@ -75,7 +77,7 @@ async def ask(provider, system, turns, effort):
     messages = [{"role": role, "content": text} for role, text in turns]
     if provider == "claude":
         return await ask_claude(client, system, messages, effort)
-    return await ask_openai(client, system, messages)
+    return await ask_openai(client, OPENAI_JUDGE_MODEL if judge else OPENAI_MODEL, system, messages, effort)
 
 
 async def ask_claude(client, system, messages, effort):
@@ -107,15 +109,17 @@ async def ask_claude(client, system, messages, effort):
     return (None, text) if text else ("the model gave an empty answer", None)
 
 
-async def ask_openai(client, system, messages):
+async def ask_openai(client, model, system, messages, effort):
     """
-    Helper method for asking GPT through the Responses API.
+    Helper method for asking GPT through the Responses API. GPT-5 models reason first;
+    effort sets how much, as for Claude.
 
     :return: Either error message in case of failure or the reply text in case of success.
     """
+    reasoning = {"reasoning": {"effort": effort}} if model.startswith(("gpt-5", "o")) else {}
     try:
-        response = await client.responses.create(model=OPENAI_MODEL, instructions=system, input=messages,
-                                                 max_output_tokens=MAX_TOKENS)
+        response = await client.responses.create(model=model, instructions=system, input=messages,
+                                                 max_output_tokens=MAX_TOKENS, **reasoning)
     except openai.AuthenticationError:
         return "the OpenAI key was rejected", None
     except openai.RateLimitError:

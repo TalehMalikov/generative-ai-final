@@ -154,6 +154,8 @@ services:
       ASSISTANT_PORT: "8200"
       LLM_PROVIDER: "${LLM_PROVIDER:-claude}"
       OPENAI_MODEL: "${OPENAI_MODEL:-gpt-5.5}"
+      OPENAI_JUDGE_MODEL: "${OPENAI_JUDGE_MODEL:-}"
+      MEANING_CHECK: "${MEANING_CHECK:-on}"
       ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY:-}"
       OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
     # this machine only, for trying it; the UI reaches it inside Docker

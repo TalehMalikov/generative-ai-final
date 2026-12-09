@@ -14,6 +14,7 @@
 # [2] Lecture 8, generate, check, and ask again with what failed
 
 import logging
+import os
 import time
 
 from fastapi import FastAPI, Request
@@ -30,6 +31,7 @@ TOP_K = 6                   # excerpts per question; the right one ranked third 
 MAX_ATTEMPTS = 2            # the first answer, and one rewrite if it fails the checks
 MAX_QUESTION_CHARS = 500
 MAX_DEVICE_ID = 65535
+MEANING_CHECK = os.environ.get("MEANING_CHECK", "on") != "off"   # off only to measure what it adds
 
 app = FastAPI()
 log = logging.getLogger("assistant")
@@ -144,8 +146,9 @@ async def answer_from_transcripts(pool, embedder, device_id, question, provider)
                 "text": r["body"], "distance": round(r["distance"], 3)} for i, r in enumerate(rows, 1)]
 
     # answer from them, and check the answer
-    error, checked = await generate_checked(provider, prompts.SEARCH, prompts.search_prompt(sources, question),
-                                            lambda answer: check_search_answer(answer, sources))
+    async def check(answer):
+        return check_search_answer(answer, sources) or await check_meaning(provider, sources, answer)
+    error, checked = await generate_checked(provider, prompts.SEARCH, prompts.search_prompt(sources, question), check)
     if error:
         return error, None
     answer, problems, attempts = checked
@@ -168,8 +171,9 @@ async def answer_from_table(pool, device_id, question, provider):
         return None, result("STATS", provider, prompts.NOTHING_FOUND, [], [], 0)
     table = prompts.stats_table([dict(r) for r in rows])
 
-    error, checked = await generate_checked(provider, prompts.STATS, prompts.stats_prompt(table, question),
-                                            lambda answer: check_stats_answer(answer, table))
+    async def check(answer):
+        return check_stats_answer(answer, table)
+    error, checked = await generate_checked(provider, prompts.STATS, prompts.stats_prompt(table, question), check)
     if error:
         return error, None
     answer, problems, attempts = checked
@@ -183,7 +187,7 @@ async def generate_checked(provider, system, prompt, check):
     Helper method for [2]: ask, check the answer, and if it fails ask once more with the
     problems listed. An answer that still fails is returned with its problems, never hidden.
 
-    :param check: Function from an answer to its list of problems
+    :param check: Async function from an answer to its list of problems
     :return: Either error message in case of failure or (answer, problems, attempts) in case of success.
     """
     turns = [("user", prompt)]
@@ -191,11 +195,32 @@ async def generate_checked(provider, system, prompt, check):
         error, answer = await llm.ask(provider, system, turns, "medium")
         if error:
             return error, None
-        problems = check(answer)
+        problems = await check(answer)
         if not problems:
             break
         turns += [("assistant", answer), ("user", prompts.fix_prompt(problems))]
     return None, (answer, problems, attempt)
+
+
+async def check_meaning(provider, sources, answer):
+    """
+    Helper method for the meaning check: a second, quick model call reads only the excerpts the
+    answer cites and lists the sentences they do not support. Added after the first evaluation,
+    where an answer named the wrong person with a real citation and passed the string checks.
+
+    :return: List of problems, empty if the answer passes or is NOT_FOUND
+    """
+    cited = {int(n) for n in CITATION.findall(answer)}
+    if not MEANING_CHECK or answer.strip() == prompts.NOT_FOUND or not cited:
+        return []
+    error, reply = await llm.ask(provider, prompts.JUDGE,
+                                 [("user", prompts.judge_prompt([s for s in sources if s["n"] in cited], answer))],
+                                 "low", judge=True)
+    if error:
+        # the string checks passed; say the meaning was not checked rather than fail the answer
+        log_event(log, "meaning_check_skipped", logging.WARNING, provider=provider, error=error)
+        return []
+    return prompts.parse_judgement(reply)
 
 
 def result(route, provider, answer, problems, sources, attempts, hide_contacts=True):

@@ -13,16 +13,25 @@ from app.rules import prompts
 from app.rules.redact import redact
 from app.rules.verify import check_search_answer, check_stats_answer
 
-SOURCES = [{"n": 1, "text": "Dad's been asking about his checkup. I thought that was scheduled for next month."},
-           {"n": 2, "text": "I keep going over Mom's birthday dinner in my head. That's not until Saturday."}]
+SOURCES = [{"n": 1, "day": "2026-03-14", "time": "13:05",
+            "text": "Dad's been asking about his checkup. I thought that was scheduled for next month."},
+           {"n": 2, "day": "2026-03-14", "time": "07:05",
+            "text": "I keep going over Mom's birthday dinner in my head. That's not until Saturday."}]
 TABLE = "date | conversations | minutes in total\n2026-03-14 | 10 | 34.5"
+
+
+def checked_by(check):
+    """An async check, as the loop takes, from a plain one."""
+    async def run(answer):
+        return check(answer)
+    return run
 
 
 def fake_model(*replies):
     """A stand-in for llm.ask that gives these replies in order and records each call."""
     calls = []
 
-    async def ask(provider, system, turns, effort):
+    async def ask(provider, system, turns, effort, judge=False):
         calls.append((system, list(turns)))
         return None, replies[len(calls) - 1]
     return ask, calls
@@ -78,7 +87,7 @@ def test_a_failed_answer_is_rewritten_once_with_the_problems_listed(monkeypatch)
     ask, calls = fake_model("It is next month [3].", "It is next month [1].")
     monkeypatch.setattr(assistant.llm, "ask", ask)
     error, (answer, problems, attempts) = asyncio.run(assistant.generate_checked(
-        "claude", prompts.SEARCH, "the prompt", lambda a: check_search_answer(a, SOURCES)))
+        "claude", prompts.SEARCH, "the prompt", checked_by(lambda a: check_search_answer(a, SOURCES))))
     assert error is None and answer == "It is next month [1]." and problems == [] and attempts == 2
     # the rewrite saw its first answer and what was wrong with it
     assert calls[1][1][1:] == [("assistant", "It is next month [3]."),
@@ -89,8 +98,31 @@ def test_an_answer_that_still_fails_is_returned_with_its_problems(monkeypatch):
     ask, _ = fake_model("No source.", "Still no source.")
     monkeypatch.setattr(assistant.llm, "ask", ask)
     _, (answer, problems, attempts) = asyncio.run(assistant.generate_checked(
-        "claude", prompts.SEARCH, "the prompt", lambda a: check_search_answer(a, SOURCES)))
+        "claude", prompts.SEARCH, "the prompt", checked_by(lambda a: check_search_answer(a, SOURCES))))
     assert answer == "Still no source." and problems == ["no excerpt is cited"] and attempts == 2
+
+
+def test_the_meaning_check_reads_unsupported_lines_and_passes_otherwise():
+    assert prompts.parse_judgement("SUPPORTED") == []
+    assert prompts.parse_judgement("unsupported: The swap is with Sandra [4]. - Sandra is the manager") == \
+        ["not supported by its excerpts: The swap is with Sandra [4]. - Sandra is the manager"]
+    assert prompts.parse_judgement("I am not sure") == []
+
+
+def test_the_meaning_check_sees_only_the_cited_excerpts(monkeypatch):
+    # found in the eval: a real citation, the wrong person
+    ask, calls = fake_model("UNSUPPORTED: The dinner is with Sandra [2]. - no Sandra in it")
+    monkeypatch.setattr(assistant.llm, "ask", ask)
+    problems = asyncio.run(assistant.check_meaning("openai", SOURCES, "The dinner is with Sandra [2]."))
+    assert problems == ["not supported by its excerpts: The dinner is with Sandra [2]. - no Sandra in it"]
+    sent = calls[0][1][0][1]
+    assert 'n="2"' in sent and 'n="1"' not in sent and calls[0][0] == prompts.JUDGE
+
+
+def test_nothing_found_needs_no_meaning_check(monkeypatch):
+    ask, calls = fake_model()
+    monkeypatch.setattr(assistant.llm, "ask", ask)
+    assert asyncio.run(assistant.check_meaning("openai", SOURCES, prompts.NOT_FOUND)) == [] and calls == []
 
 
 def test_an_off_topic_question_is_refused_without_searching(monkeypatch):
