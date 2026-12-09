@@ -116,9 +116,9 @@ async def save_rows(pool, rows):
     """
     Helper method for saving one batch in a single transaction: the Kafka offsets first,
     then the frames, the conversations' state and the device-day counters. A crash saves all
-    of them or none, so a batch is never counted twice and never lost. Claiming the offsets first locks the
-    partitions, so a second Processor holding them during a handover waits, then finds them
-    already saved.
+    of them or none, so a batch is never counted twice and never lost. Claiming the offsets
+    first locks the partitions, so a second Processor holding them during a handover waits,
+    then finds them already saved.
 
     :param pool: Connection pool
     :param rows: BatchRows

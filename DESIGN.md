@@ -1,5 +1,9 @@
 # Design
 
+This describes the submitted version (`backend` branch). The stream rules, the report and the
+tables are the same on this branch, but the services, the events and the crash recovery are
+the Kafka ones in [KAFKA.md](KAFKA.md).
+
 ## 1. Architecture
 
 ![Implemented architecture](docs/diagrams/01-implemented-architecture.png)

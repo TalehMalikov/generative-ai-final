@@ -1,8 +1,11 @@
 # Wearable Backend
 
 Takes the phones' raw TCP streams, repairs them, transcribes the conversations, and serves
-each device's day as JSON over HTTPS. How it works: [DESIGN.md](DESIGN.md). The scaled
-architecture (Kafka, 10,000+ phones): [docs/diagrams](docs/diagrams/README.md).
+each device's day as JSON over HTTPS. How it works: [DESIGN.md](DESIGN.md).
+
+This is the `kafka` branch, built after the submission: the same backend as Kafka
+microservices, with several copies of the Processor and Transcription. How they share the work:
+[KAFKA.md](KAFKA.md). The submitted version is on `backend`.
 
 ## Requirements
 
@@ -13,13 +16,15 @@ architecture (Kafka, 10,000+ phones): [docs/diagrams](docs/diagrams/README.md).
 ## Run
 
 ```
-git clone -b backend https://github.com/NodeGlobe/backend-challenge-v2-talehmalikov.git
+git clone -b kafka https://github.com/NodeGlobe/backend-challenge-v2-talehmalikov.git
 cd backend-challenge-v2-talehmalikov
-docker compose up --build backend
+docker compose up --build -d backend
 ```
 
-This starts the backend, Postgres and the transcriber. The first build downloads about
-800 MB. The backend is ready when the logs show `ingest_listening`.
+This starts Kafka, Postgres, the transcriber and every service: the gateway, Ingest,
+3 Processors, 2 Transcription workers, Summary, the Scheduler and the API. It returns once
+Ingest and the API are healthy. The first build takes a few minutes, since it downloads
+Kafka, Postgres and the transcriber's model.
 
 Then, in a second terminal:
 
@@ -28,8 +33,8 @@ docker compose run --rm emulator     # streams the practice day, stops by itself
 docker compose run --rm validator    # checks every summary and transcript
 ```
 
-When you're done, press `Ctrl+C` and run `docker compose down -v`. It deletes the database,
-so the next run starts empty.
+When you're done, run `docker compose down -v`. It deletes the database and Kafka's data, so
+the next run starts empty.
 
 No `.env` is needed. To change a setting, copy `.env.example` to `.env`. The certificates
 are already in `certs/`.
@@ -49,7 +54,10 @@ curl --ssl-no-revoke --cacert certs/ca.pem "https://localhost:8000/v1/summary?de
 bash scripts/test.sh          # unit tests, then the full run above from an empty database
 bash scripts/test.sh unit     # unit tests only
 bash scripts/test.sh e2e      # full run only
+bash scripts/crash-test.sh processor 2   # kills one Processor mid-stream, then checks the results
 ```
+
+`crash-test.sh` takes any service, and optionally which copy (without one, it kills every copy).
 
 ## Troubleshooting
 
@@ -59,10 +67,10 @@ bash scripts/test.sh e2e      # full run only
   `docker compose logs transcriber`.
 - Linux, the unit tests can't write to `raw/`: run them as
   `HOST_UID=$(id -u) HOST_GID=$(id -g) bash scripts/test.sh`.
-- Backend logs: `docker compose logs -f backend`.
+- Logs of one service: `docker compose logs -f processor` (or `ingest`, `transcription`, ...).
 
 ## Branches
 
 - `backend`: the submitted code, also merged into `main`.
-- `kafka`: work in progress after the submission, building the distributed version
-  ([docs/diagrams](docs/diagrams/README.md)). It isn't part of the submission.
+- `kafka` (this one): the Kafka microservices version, built after the submission
+  ([KAFKA.md](KAFKA.md)). It isn't part of the submission.

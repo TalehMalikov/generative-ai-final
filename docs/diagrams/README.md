@@ -1,9 +1,12 @@
 # Scaling the backend
 
-What runs today is one Python program with an in-memory event bus (see
-[DESIGN.md](../../DESIGN.md)). These diagrams are the next steps I'd take for many more phones.
-They aren't built. The brief leaves scaling for the conversation after the challenge, so they
-are kept here instead of in the write-up.
+The submitted version is one Python program with an in-memory event bus (see
+[DESIGN.md](../../DESIGN.md)). These diagrams were the next steps I'd take for many more phones.
+The brief leaves scaling for the conversation after the challenge, so they are kept here instead
+of in the write-up.
+
+Steps 1 and 2 are now built on the `kafka` branch: see [KAFKA.md](../../KAFKA.md), with
+diagrams 12 to 20 on how the copies of each service share the work. Step 3 is still a plan.
 
 The modules, the four topics and the events stay the same in every step. Each event in
 `backend/app/shared/events.py` becomes one protobuf message, so moving to Kafka changes how
