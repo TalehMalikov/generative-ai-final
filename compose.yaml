@@ -161,6 +161,20 @@ services:
       indexer:
         condition: service_started
 
+  # The web UI for the assistant, on this machine only: http://localhost:8501
+  ui:
+    build:
+      context: ./frontend
+    image: wearable-ui
+    restart: on-failure
+    environment:
+      ASSISTANT_URL: "http://assistant:8200"
+      UI_PASSWORD: "${UI_PASSWORD:-}"
+    ports:
+      - "127.0.0.1:8501:8501"
+    depends_on:
+      - assistant
+
   # The summary API, plain HTTP behind the gateway.
   api:
     <<: *app
