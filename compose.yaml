@@ -25,6 +25,14 @@ x-app: &app
     SCHEDULER_INTERVAL_SECONDS: "${SCHEDULER_INTERVAL_SECONDS:-30}"
     TRANSCRIPT_WAIT_SECONDS: "${TRANSCRIPT_WAIT_SECONDS:-420}"
 
+# The AI image: the same code plus the AI packages and the embedding model.
+# The indexer and the assistant both use it, so both must build it the same way.
+x-ai-build: &ai-build
+  context: ./backend
+  args:
+    REQUIREMENTS: requirements-ai.txt
+    EMBEDDING_MODEL: BAAI/bge-small-en-v1.5
+
 # The services every Kafka-reading service waits for: tables created, topics created.
 x-ready: &ready
   migrate:
@@ -126,15 +134,10 @@ services:
     command: ["scheduler"]
     depends_on: *ready
 
-  # The AI image: the same code plus the AI packages and the embedding model.
   # Splits each new transcript into chunks, embeds them and saves them in pgvector.
   indexer:
     <<: *app
-    build:
-      context: ./backend
-      args:
-        REQUIREMENTS: requirements-ai.txt
-        EMBEDDING_MODEL: BAAI/bge-small-en-v1.5
+    build: *ai-build
     image: wearable-ai
     command: ["indexer"]
     depends_on: *ready
@@ -143,13 +146,14 @@ services:
   # LLM_PROVIDER picks Claude or OpenAI; the keys come from .env.
   assistant:
     <<: *app
+    build: *ai-build
     image: wearable-ai
     command: ["assistant"]
     environment:
       <<: *app-env
       ASSISTANT_PORT: "8200"
       LLM_PROVIDER: "${LLM_PROVIDER:-claude}"
-      OPENAI_MODEL: "${OPENAI_MODEL:-gpt-5}"
+      OPENAI_MODEL: "${OPENAI_MODEL:-gpt-5.5}"
       ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY:-}"
       OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
     # this machine only, for trying it; the UI reaches it inside Docker

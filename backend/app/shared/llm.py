@@ -22,7 +22,7 @@ from .logs import log_event
 
 PROVIDERS = ("claude", "openai")
 CLAUDE_MODEL = "claude-opus-5-5"
-OPENAI_MODEL = os.environ.get("OPENAI_MODEL", "gpt-5")
+OPENAI_MODEL = os.environ.get("OPENAI_MODEL", "gpt-5.5")
 MAX_TOKENS = 16000                       # thinking and answer together
 KEYS = {"claude": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY"}
 
