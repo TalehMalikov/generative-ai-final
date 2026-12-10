@@ -127,8 +127,9 @@ async def ask_openai(client, model, system, messages, effort):
     """
     reasoning = {"reasoning": {"effort": effort}} if model.startswith(("gpt-5", "o")) else {}
     try:
+        # store=False: OpenAI keeps no retrievable copy of the excerpts and answer (it would by default)
         response = await client.responses.create(model=model, instructions=system, input=messages,
-                                                 max_output_tokens=MAX_TOKENS, **reasoning)
+                                                 max_output_tokens=MAX_TOKENS, store=False, **reasoning)
     except openai.AuthenticationError:
         return "the OpenAI key was rejected", None
     except openai.RateLimitError:
