@@ -5,9 +5,9 @@
 Taleh Malikov · MPCS 57200 Generative AI · University of Chicago · December 9, 2026
 
 - **Live website:** http://wearable.tmalikov.com (pages: Live, Ask, AI usage, Paper)
-- **Code:** https://github.com/TalehMalikov/wearable-platform/tree/platform (`platform` is the
-  latest branch; `main` has the same code)
-- **Run it yourself:** `bash scripts/demo.sh` (needs Docker), then http://localhost:8501
+- **Code:** https://github.com/TalehMalikov/generative-ai-final/tree/platform (`platform` is the
+  latest branch; `main` has the same code). It leaves out the hiring challenge's emulator and
+  sample data, which are not mine to share, so the website is the way to see it running.
 
 > **How this report was written.** I drafted it with Claude Code from my repository, my notes and
 > the decisions I made while building; every number was checked against the file it comes from.
@@ -345,9 +345,9 @@ got a part-time job (full-time when I graduate).
 ## Links
 
 - **Website:** http://wearable.tmalikov.com — Live, Ask, AI usage and Paper.
-- **Code:** https://github.com/TalehMalikov/wearable-platform/tree/platform, the latest branch
+- **Code:** https://github.com/TalehMalikov/generative-ai-final/tree/platform, the latest branch
   (`main` has the same code):
-    - `README.md`: how to run it, in one command;
+    - `README.md`: how it runs;
     - `PAPER.md`: the technical write-up (also on the website);
     - `AI.md`: the assistant and its evaluation in detail;
     - `backend/app/rules/prompts.py`: every prompt the app sends;

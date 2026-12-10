@@ -42,9 +42,12 @@ bash scripts/publish.sh stop   # take it down
 
 ## Run
 
+The emulator, the transcriber and the sample day (`tools/` and `data/`) come from a hiring
+challenge and are not in this repository. With them in place:
+
 ```
-git clone https://github.com/TalehMalikov/wearable-platform.git
-cd wearable-platform
+git clone https://github.com/TalehMalikov/generative-ai-final.git
+cd generative-ai-final
 docker compose up --build -d backend
 ```
 

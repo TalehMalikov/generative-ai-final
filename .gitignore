@@ -1,4 +1,8 @@
 .env
+# from the hiring challenge, not in this repository: the emulator, transcriber and sample day
+/tools/
+/data/
+/.gitattributes
 raw/*
 !raw/.gitkeep
 certs/ca-key.pem
