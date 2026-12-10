@@ -6,6 +6,7 @@
 import streamlit as st
 
 from views import style
+from views.content import CONTENT
 
 LINKS = {}                 # app.py fills in the pages the buttons open
 
@@ -35,5 +36,8 @@ def show():
         st.switch_page(LINKS["ask"])
     st.write("")
     style.flow(STEPS)
+    st.write("")
+    st.subheader("Where each part lives")
+    st.image(str(CONTENT / "architecture.png"), width="stretch")
 
 ### EOF
