@@ -18,7 +18,7 @@
   button.primary { background: #4F46E5; border-color: #4F46E5; color: #fff; }
   svg { width: 100%; display: block; }
   #say { font-size: 20px; line-height: 1.45; min-height: 62px; padding: 14px 20px; border-radius: 14px; background: #EEF2FF; color: #1E1B4B; }
-  #nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 14px; }
+  #nums { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: 14px; }
   .num { border: 1px solid #E2E8F0; border-radius: 14px; padding: 12px 16px; }
   .num b { display: block; font-size: 28px; font-variant-numeric: tabular-nums; }
   .num span { color: #64748B; font-size: 15px; }
@@ -33,7 +33,7 @@
     <button id="restart">Start over</button>
   </div>
   <svg id="s" viewBox="0 0 1000 340"></svg>
-  <div class="key"><span><i style="background:#3B82F6"></i>heart rate and steps</span><span><i style="background:#F97316"></i>voice</span>
+  <div class="key"><span><i style="background:#F97316"></i>voice</span><span><i style="background:#3B82F6"></i>body sensors: heart rate, steps, movement, temperature</span>
     <span><i style="background:#EF4444"></i>broken, removed</span><span><i style="background:#10B981"></i>conversation as text</span></div>
   <div id="say"></div>
   <div id="nums"></div>
@@ -85,12 +85,12 @@ const clock = ms => { const m = Math.floor(Math.min(ms, DAY_MS) / 60000) + 7 * 6
 function reset() {
   sim = 0; dots = []; pops = []; held = 0; done = false;
   dotLayer.replaceChildren(); popLayer.replaceChildren();
-  stats = {frames: 0, broken: 0, texts: 0};
+  stats = {sensors: 0, voice: 0, broken: 0, texts: 0};
   devs = R.devices.map((d, i) => {
     const r = rng(42 + i), times = Array.from({length: d.corrupt + d.duplicates}, () => r() * DAY_MS).sort((a, b) => a - b);
     return {...d, hr: null, steps: 0, base: 0, boot: 0, minute: 0, talking: false, convDone: 0, brokenAt: times, bIdx: 0};
   });
-  say("7 in the morning. Three people put on their wearables: a nurse, a bike courier and a gardener.", 3500);
+  say("7 in the morning. A nurse, a bike courier and a gardener put on their wearables. Each one records <b>voice</b> whenever someone talks, and <b>heart rate, steps, movement and temperature</b> all day.", 4500);
 }
 // one plain sentence about what is happening; important ones are held for a few seconds
 function say(text, holdMs = 0) {
@@ -121,7 +121,7 @@ function advance(to) {
       if (steps != null && steps < d.boot) d.base += d.boot;      // steps count since the device started
       if (steps != null) d.boot = steps;
       d.hr = hr ?? d.hr; d.steps = d.base + d.boot;
-      stats.frames += 60 + audio;
+      stats.sensors += 60; stats.voice += audio;
       if (m % 3 === 0) send(route(k), COLOR.data, 5, () => flash("DB", COLOR.data));
       for (let i = 0; i < Math.min(3, Math.ceil(audio / 1000)); i++)
         setTimeout(() => send(route(k), COLOR.voice, 6, () => flash("DB", COLOR.voice)), i * 120);
@@ -131,7 +131,7 @@ function advance(to) {
       send(route(k, "BE"), COLOR.broken, 6, () => { stats.broken++; pop("BE", "✗ broken, removed", COLOR.broken); });
     }
     const talkingNow = d.conversations.some(([s, e]) => s <= to && to <= e);
-    if (talkingNow && !d.talking) say(`${clock(to)} · <b>${NAMES[k]}</b> is talking. The voice goes to the phone, then on to the backend.`, 1500);
+    if (talkingNow && !d.talking) say(`${clock(to)} · <b>${NAMES[k]}</b> is talking, so the wearable is recording their voice: 50 small pieces a second go to the phone, then on to the backend.`, 1500);
     d.talking = talkingNow;
     while (d.convDone < d.conversations.length && d.conversations[d.convDone][1] + END_GAP_MS < to) {
       const [, , text] = d.conversations[d.convDone++];
@@ -169,14 +169,15 @@ function panels() {
   document.getElementById("clock").textContent = clock(sim);
   devs.forEach(d => {
     const s = status["W" + d.device_id];
-    s.textContent = d.talking ? "● talking" : `♥ ${d.hr ?? "–"} · ${d.steps.toLocaleString()} steps`;
+    s.textContent = d.talking ? "🎙 recording voice" : `♥ ${d.hr ?? "–"} · ${d.steps.toLocaleString()} steps`;
     s.setAttribute("fill", d.talking ? "#E11D48" : "#64748B");
   });
   status.BE.textContent = "checks and repairs";
   status.DB.textContent = `${stats.texts} conversations`;
   status.AS.textContent = done ? "ready" : "";
-  if (!devs.some(d => d.talking) && !done) say(`${clock(sim)} · Every second, each wearable sends heart rate and steps to its phone, and the phone sends them on.`);
-  document.getElementById("nums").innerHTML = [[stats.frames.toLocaleString(), "pieces of data received"],
+  if (!devs.some(d => d.talking) && !done) say(`${clock(sim)} · Nobody is talking, so there is no voice right now. Every second, each wearable still sends heart rate, steps, movement and temperature.`);
+  document.getElementById("nums").innerHTML = [[stats.voice.toLocaleString(), "pieces of voice (20 ms each)"],
+    [stats.sensors.toLocaleString(), "sensor readings"],
     [stats.broken.toLocaleString(), "broken pieces removed"], [stats.texts, "conversations turned into text"]]
     .map(([v, k]) => `<div class="num"><b>${v}</b><span>${k}</span></div>`).join("");
 }

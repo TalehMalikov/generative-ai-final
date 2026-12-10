@@ -16,7 +16,7 @@ HERO = """<div class="hero">
   about, and every answer shows the words it came from.</p>
 </div>"""
 
-STEPS = [("⌚", "Wearable", "hears voice, counts heart rate and steps"),
+STEPS = [("⌚", "Wearable", "records voice, plus heart rate, steps, movement and temperature"),
          ("📱", "Phone", "passes it on"),
          ("🖥️", "Backend", "fixes what broke on the way, saves it"),
          ("🗄️", "Database", "keeps each conversation as text"),
