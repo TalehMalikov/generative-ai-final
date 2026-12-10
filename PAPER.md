@@ -2,6 +2,9 @@
 
 Taleh Malikov · MPCS 57200 Generative AI · final project · 2026-12-09
 
+Code: [github.com/TalehMalikov/generative-ai-final](https://github.com/TalehMalikov/generative-ai-final) ·
+website: [wearable.tmalikov.com](http://wearable.tmalikov.com)
+
 > Drafted with Claude Code from the repository (code, tests, evaluation files); every number was
 > checked against those files. The reflection in section 10 is my own.
 

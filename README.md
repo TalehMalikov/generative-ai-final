@@ -7,6 +7,8 @@ it is shown.
 
 - How it works, start to end, and what was learned: [PAPER.md](PAPER.md) (MPCS 57200 Generative AI).
 - The assistant in detail, with its evaluation: [AI.md](AI.md).
+- The final project report (PDF): [docs/final-project/report.pdf](docs/final-project/report.pdf).
+- The website, running: http://wearable.tmalikov.com
 
 ![Architecture](architecture.png)
 
