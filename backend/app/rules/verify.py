@@ -16,7 +16,8 @@ import re
 from .prompts import NOT_FOUND
 
 CITATION = re.compile(r"\[(\d+)\]")
-QUOTE = re.compile(r"[\"“]([^\"“”]{6,}?)[\"”]")
+QUOTE = re.compile(r"[\"“]([^\"“”]*)[\"”]")     # every pair, short ones too, so marks pair up right
+MIN_QUOTE_CHARS = 6                               # shorter quotes are single words, not checked
 NUMBER = re.compile(r"\d+(?:\.\d+)?")
 
 
@@ -49,7 +50,7 @@ def check_search_answer(answer, sources):
     problems += [f"[{n}] is not one of the excerpts" for n in sorted(cited - by_number.keys())]
 
     # quotes: each must be word for word in an excerpt the answer cites
-    for quote in QUOTE.findall(answer):
+    for quote in [q for q in QUOTE.findall(answer) if len(q.strip()) >= MIN_QUOTE_CHARS]:
         if not any(normalize(quote) in by_number[n] for n in cited & by_number.keys()):
             problems.append(f'the quote "{quote}" is not in the excerpts it cites')
     return problems

@@ -7,6 +7,10 @@ This is the Kafka version, built after the submission: the same backend as Kafka
 microservices, with several copies of the Processor and Transcription. How they share the work:
 [KAFKA.md](KAFKA.md). The submitted version is on the `backend` branch.
 
+On top of it is an AI assistant: ask about a wearer's day and get a short answer that cites the
+transcript excerpts it used, checked before it is shown. How it works and how well it does:
+[AI.md](AI.md).
+
 ## Requirements
 
 - Git
@@ -36,7 +40,18 @@ docker compose run --rm validator    # checks every summary and transcript
 When you're done, run `docker compose down -v`. It deletes the database and Kafka's data, so
 the next run starts empty.
 
-No `.env` is needed. To change a setting, copy `.env.example` to `.env`. The certificates
+## The AI assistant
+
+Once the practice day has been streamed (above), so there are transcripts:
+
+```
+cp .env.example .env                 # then set OPENAI_API_KEY (and/or ANTHROPIC_API_KEY)
+docker compose up --build -d ui      # the indexer, the assistant and the web UI
+```
+
+Open http://localhost:8501. To score it: `python eval/run.py openai` (writes `eval/results.md`).
+
+No `.env` is needed for the backend itself. To change a setting, copy `.env.example` to `.env`. The certificates
 are already in `certs/`.
 
 ## Try the API

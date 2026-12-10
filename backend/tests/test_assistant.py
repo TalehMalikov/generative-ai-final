@@ -59,6 +59,12 @@ def test_a_quote_that_is_not_in_the_cited_excerpt_fails():
     assert check_search_answer('"DAD\u2019S been asking about his checkup!" [1].', SOURCES) == []
 
 
+def test_short_quotes_are_paired_before_long_ones_are_checked():
+    # found in the eval: the text between two one-word quotes was read as a quote
+    sources = [{"n": 3, "text": "Can you grab milk on your way back? Maybe some bread too."}]
+    assert check_search_answer('"milk" [3]. "bread" [3].', sources) == []
+
+
 def test_not_found_needs_no_citations():
     assert check_search_answer(prompts.NOT_FOUND, SOURCES) == []
 
