@@ -9,8 +9,8 @@
 # =============================================================================
 # REFERENCES
 # =============================================================================
-# [0] docs/challenge/CONTRACT.md, Summary JSON and Counting rules
-# [1] docs/challenge/TOOLS.md, the validator scores the first 200 it gets
+# [0] the report contract, Summary JSON and Counting rules
+# [1] the validator, the validator scores the first 200 it gets
 
 import json
 import logging

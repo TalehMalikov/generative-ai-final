@@ -8,8 +8,8 @@
 # =============================================================================
 # REFERENCES
 # =============================================================================
-# [0] docs/challenge/CONTRACT.md, conversations: a new one starts after more than 5000 ms of silence
-# [1] docs/challenge/TOOLS.md, conversations: start and end are checked within 1 second
+# [0] the report contract, conversations: a new one starts after more than 5000 ms of silence
+# [1] the validator, conversations: start and end are checked within 1 second
 
 FRAME_MS = 20
 SILENCE_MS = 5000

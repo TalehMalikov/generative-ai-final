@@ -9,7 +9,7 @@ only; the reflection is yours to write.
 
 - A wearable backend (Kafka, Postgres, 3 Processors, 2 Transcription workers) that turns raw
   device streams into transcripts and daily reports. Built before the course project.
-- For the project, an AI layer on it ([AI.md](../../AI.md), diagram 21):
+- For the project, an AI layer on it ([AI.md](../../AI.md), diagram 22):
   - indexer: LangChain splitter, local BGE embeddings, pgvector;
   - assistant: router, retrieval of 6 excerpts per device, an answer citing `[n]`, string checks, a meaning check, one rewrite, redaction;
   - Streamlit UI with model comparison;

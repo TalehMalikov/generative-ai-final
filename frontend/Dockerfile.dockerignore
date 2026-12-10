@@ -8,8 +8,6 @@
 !frontend/views/*.py
 !frontend/.streamlit/config.toml
 !README.md
-!DESIGN.md
-!KAFKA.md
 !AI.md
 !PAPER.md
 !architecture.png

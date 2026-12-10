@@ -12,7 +12,7 @@
 # [1] TCP proxying (stream): https://nginx.org/en/docs/stream/ngx_stream_proxy_module.html
 # [2] upstream "resolve", so a restarted or scaled service is found again:
 #     https://nginx.org/en/docs/http/ngx_http_upstream_module.html#resolve
-# [3] docs/challenge/CONTRACT.md, Ports: HTTPS with TLS 1.2 or later
+# [3] the report contract, Ports: HTTPS with TLS 1.2 or later
 
 worker_processes auto;
 

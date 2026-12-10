@@ -7,7 +7,7 @@
 # =============================================================================
 # REFERENCES
 # =============================================================================
-# [0] docs/challenge/CONTRACT.md, Ports: INGEST_PORT (default 9000) and API_PORT (default 8000)
+# [0] the report contract, Ports: INGEST_PORT (default 9000) and API_PORT (default 8000)
 
 import os
 from dataclasses import dataclass

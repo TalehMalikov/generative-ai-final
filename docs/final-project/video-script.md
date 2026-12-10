@@ -16,5 +16,5 @@ words; they are prompts, not a text to read.
 | 2:00 | Click **Kevin? (another wearer's)** | Kevin is in the courier's day, not the nurse's. The wearer filter is in the database query, not the prompt, so no question can get around it. |
 | 2:10 | Gardener, click **Prompt injection** | Asking it to make up an address gets refused before any search. |
 | 2:18 | **AI usage**, open the evaluation, pick "gpt-5-nano, string checks", find "Sandra" | 16 questions, 3 runs each. GPT-5.5 got 48 of 48, the small model 37. This one taught me the most: "the swap is with Sandra" cites a real excerpt and passes the checks, but Sandra is the manager. The checks prove an answer is grounded, not that it's right. |
-| 2:40 | **Paper**, section 5 | Responsible AI. Voice and health data are sensitive, and bystanders never agreed to be recorded. So: one wearer per question, contact details removed, questions never logged, and OpenAI keeps no copy. |
+| 2:40 | **Paper**, section 7 | Responsible AI. Voice and health data are sensitive, and bystanders never agreed to be recorded. So: one wearer per question, contact details removed, questions never logged, and OpenAI does not keep the response. |
 | 2:55 | **AI usage**, the table | Built with Claude Code, reviewed with Codex, answered by GPT-5.5. Every prompt and every evaluation answer is on this page. |

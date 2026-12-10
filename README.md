@@ -1,15 +1,12 @@
-# Wearable Backend
+# Wearable platform
 
-Takes the phones' raw TCP streams, repairs them, transcribes the conversations, and serves
-each device's day as JSON over HTTPS. How it works: [DESIGN.md](DESIGN.md).
+A wearable records voice and body sensors all day. This platform takes the phones' raw TCP
+streams, repairs them, turns every conversation into text, and puts an AI assistant on top: ask
+about a wearer's day and get a short answer that quotes and cites the transcript, checked before
+it is shown.
 
-This is the Kafka version, built after the submission: the same backend as Kafka
-microservices, with several copies of the Processor and Transcription. How they share the work:
-[KAFKA.md](KAFKA.md). The submitted version is on the `backend` branch.
-
-On top of it is an AI assistant: ask about a wearer's day and get a short answer that cites the
-transcript excerpts it used, checked before it is shown. How it works and how well it does:
-[AI.md](AI.md). The course write-up (MPCS 57200 Generative AI): [PAPER.md](PAPER.md).
+- How it works, start to end, and what was learned: [PAPER.md](PAPER.md) (MPCS 57200 Generative AI).
+- The assistant in detail, with its evaluation: [AI.md](AI.md).
 
 ![Architecture](architecture.png)
 
@@ -116,9 +113,6 @@ bash scripts/crash-test.sh processor 2   # kills one Processor mid-stream, then 
 
 ## Branches
 
-- `main`: the latest version, now the Kafka one.
-- `backend`: the submitted code.
-- `kafka`: where the Kafka microservices version was built after the submission
-  ([KAFKA.md](KAFKA.md)), then merged into `main`.
-- `platform`: the AI assistant and the website on top of the Kafka version ([AI.md](AI.md),
-  [PAPER.md](PAPER.md)).
+- `platform`: this version, the backend with the AI assistant and the website.
+- `kafka` and `main`: the backend alone, as Kafka services.
+- `backend`: the first version, one Python program.

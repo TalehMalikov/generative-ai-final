@@ -2,10 +2,10 @@
 
 On the `platform` branch the backend gets an assistant: ask a question about one wearer's
 day ("did they book the restaurant?", "who am I swapping Thursday with?") and get a short
-answer that cites the transcript excerpts it used. The pipeline in [KAFKA.md](KAFKA.md) is
-unchanged; the AI layer reads what it saves.
+answer that cites the transcript excerpts it used. The backend pipeline ([PAPER.md](PAPER.md),
+section 3) is unchanged; the AI layer reads what it saves.
 
-![AI layer](docs/diagrams/21-ai-layer.png)
+![How one answer is made](docs/diagrams/22-answer-flow.png)
 
 ## 1. Services
 

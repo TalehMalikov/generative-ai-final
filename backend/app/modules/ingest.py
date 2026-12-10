@@ -8,7 +8,7 @@
 # REFERENCES
 # =============================================================================
 # [0] asyncio start_server: https://docs.python.org/3/library/asyncio-stream.html#asyncio.start_server
-# [1] docs/challenge/CONTRACT.md, Ports: listen on 0.0.0.0 inside the container
+# [1] the report contract, Ports: listen on 0.0.0.0 inside the container
 
 import asyncio
 import functools

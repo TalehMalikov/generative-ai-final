@@ -1,6 +1,6 @@
 # paper.py
 #
-# The paper page: PAPER.md, and a download of it.
+# The paper page: PAPER.md, and a download of it. Text at reading width, diagrams full width.
 ##
 
 import streamlit as st
@@ -12,10 +12,9 @@ def show():
     """
     The page: the paper, as in the repository.
     """
-    with column():
-        error, text = read_text("PAPER.md")
-        if text:
-            st.download_button("Download PAPER.md", text, file_name="PAPER.md", mime="text/markdown")
-        show_markdown("PAPER.md")
+    error, text = read_text("PAPER.md")
+    if text:
+        column().download_button("Download PAPER.md", text, file_name="PAPER.md", mime="text/markdown")
+    show_markdown("PAPER.md", wide_images=True)
 
 ### EOF

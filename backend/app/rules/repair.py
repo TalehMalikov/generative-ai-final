@@ -7,8 +7,8 @@
 # =============================================================================
 # REFERENCES
 # =============================================================================
-# [0] docs/challenge/CONTRACT.md, Counting rules: identity is (device_id, boot_id, type, seq), seq unwrapped
-# [1] docs/challenge/SPEC.md, seq: per device, per boot and per type; wraps from 65535 to 0
+# [0] the report contract, Counting rules: identity is (device_id, boot_id, type, seq), seq unwrapped
+# [1] the frame spec, seq: per device, per boot and per type; wraps from 65535 to 0
 
 SEQ_RANGE = 65536
 

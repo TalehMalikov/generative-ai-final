@@ -8,7 +8,7 @@
 # =============================================================================
 # REFERENCES
 # =============================================================================
-# [0] docs/diagrams/21-ai-layer.png, where the indexer sits
+# [0] docs/diagrams/22-answer-flow.png, the top row: what the indexer does
 
 import logging
 

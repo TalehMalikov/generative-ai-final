@@ -9,7 +9,7 @@
 # =============================================================================
 # REFERENCES
 # =============================================================================
-# [0] docs/diagrams/21-ai-layer.png, one question's path
+# [0] docs/diagrams/22-answer-flow.png, one question's path
 # [1] Lecture 7, routing a question to the right handler before answering it
 # [2] Lecture 8, generate, check, and ask again with what failed
 

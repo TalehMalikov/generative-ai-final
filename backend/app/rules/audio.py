@@ -7,8 +7,8 @@
 # =============================================================================
 # REFERENCES
 # =============================================================================
-# [0] docs/challenge/SPEC.md, audio payload: 640 bytes = 320 samples, 20 ms
-# [1] docs/challenge/TRANSCRIBER.md, POST /v1/transcribe: raw PCM, up to 300 seconds per request
+# [0] the frame spec, audio payload: 640 bytes = 320 samples, 20 ms
+# [1] the transcriber's API, POST /v1/transcribe: raw PCM, up to 300 seconds per request
 
 FRAME_MS = 20
 FRAME_BYTES = 640                                    # [0]

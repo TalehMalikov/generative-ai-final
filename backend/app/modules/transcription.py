@@ -10,8 +10,8 @@
 # =============================================================================
 # REFERENCES
 # =============================================================================
-# [0] docs/challenge/TRANSCRIBER.md, API: POST /v1/transcribe with raw PCM and a Content-Length
-# [1] docs/challenge/TRANSCRIBER.md, Capacity: one at a time, 8 queued, 503 with Retry-After when full
+# [0] the transcriber's API, API: POST /v1/transcribe with raw PCM and a Content-Length
+# [1] the transcriber's API, Capacity: one at a time, 8 queued, 503 with Retry-After when full
 # [2] urllib.request: https://docs.python.org/3/library/urllib.request.html
 # [3] asyncio.to_thread: https://docs.python.org/3/library/asyncio-task.html#asyncio.to_thread
 

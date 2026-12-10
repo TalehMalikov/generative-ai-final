@@ -7,8 +7,8 @@
 # =============================================================================
 # REFERENCES
 # =============================================================================
-# [0] docs/challenge/CONTRACT.md, Summary JSON: the shape of the report
-# [1] docs/challenge/CONTRACT.md, Counting rules: how every number is counted
+# [0] the report contract, Summary JSON: the shape of the report
+# [1] the report contract, Counting rules: how every number is counted
 # [2] datetime.fromtimestamp: https://docs.python.org/3/library/datetime.html#datetime.datetime.fromtimestamp
 
 from collections import defaultdict

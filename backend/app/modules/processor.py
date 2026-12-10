@@ -9,7 +9,7 @@
 # =============================================================================
 # REFERENCES
 # =============================================================================
-# [0] docs/challenge/CONTRACT.md, Counting rules: duplicates_dropped (audio only) and corrupt_dropped
+# [0] the report contract, Counting rules: duplicates_dropped (audio only) and corrupt_dropped
 # [1] asyncpg transactions: https://magicstack.github.io/asyncpg/current/api/index.html#transactions
 
 import asyncio

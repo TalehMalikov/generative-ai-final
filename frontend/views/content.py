@@ -24,7 +24,7 @@ def read_text(name):
     """
     Helper method for reading one document from content/.
 
-    :param name: Path inside content/, like "DESIGN.md"
+    :param name: Path inside content/, like "PAPER.md"
     :return: Either error message in case of failure or the text in case of success.
     """
     try:
@@ -33,11 +33,12 @@ def read_text(name):
         return f"{name} is not in this build: {e}", None
 
 
-def show_markdown(name):
+def show_markdown(name, wide_images=False):
     """
     Helper method for drawing a markdown document, with its images drawn by st.image.
 
     :param name: Path inside content/
+    :param wide_images: Text at reading width and images across the whole page
     :return: None
     """
     error, text = read_text(name)
@@ -48,7 +49,7 @@ def show_markdown(name):
     parts = IMAGE.split(text)
     for i in range(0, len(parts), 3):
         if parts[i].strip():
-            st.markdown(LOCAL_LINK.sub(r"**\1**", parts[i]))
+            (column() if wide_images else st.container()).markdown(LOCAL_LINK.sub(r"**\1**", parts[i]))
         if i + 2 < len(parts):
             st.image(str(CONTENT / parts[i + 2]), caption=parts[i + 1])
 

@@ -8,10 +8,10 @@
 # =============================================================================
 # REFERENCES
 # =============================================================================
-# [0] docs/challenge/CONTRACT.md, GET /v1/health: 200 with {"status": "ok"} once ready for phones
-# [1] docs/challenge/CONTRACT.md, Summary: 200 report, 202 processing, 400 bad_request, 404 not_found
+# [0] the report contract, GET /v1/health: 200 with {"status": "ok"} once ready for phones
+# [1] the report contract, Summary: 200 report, 202 processing, 400 bad_request, 404 not_found
 # [2] FastAPI, using the Request directly: https://fastapi.tiangolo.com/advanced/using-request-directly/
-# [3] docs/challenge/SPEC.md, Frame format: device_id is a u16
+# [3] the frame spec, Frame format: device_id is a u16
 
 import logging
 import re
