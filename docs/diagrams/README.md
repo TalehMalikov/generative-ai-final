@@ -6,7 +6,7 @@ The brief leaves scaling for the conversation after the challenge, so they are k
 of in the write-up.
 
 Steps 1 and 2 are now built on the `kafka` branch: see [KAFKA.md](../../KAFKA.md), with
-diagrams 12 to 20 on how the copies of each service share the work. Step 3 is still a plan.
+diagrams 13 to 20 on how the copies of each service share the work. Step 3 is still a plan.
 
 The modules, the four topics and the events stay the same in every step. Each event in
 `backend/app/shared/events.py` becomes one protobuf message, so moving to Kafka changes how
