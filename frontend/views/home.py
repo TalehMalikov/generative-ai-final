@@ -1,27 +1,20 @@
 # home.py
 #
-# The home page: what this is in one sentence, the five steps in plain words, two ways in.
+# The home page: one headline, one sentence, two buttons, the five steps.
 ##
 
 import streamlit as st
 
 from views import style
-from views.content import CONTENT
 
 LINKS = {}                 # app.py fills in the pages the buttons open
 
 HERO = """<div class="hero">
-  <div class="eyebrow">MPCS 57200 Generative AI · final project</div>
   <h1>Ask about your day,<br><span>see where the answer came from</span></h1>
-  <p>A wearable hears your conversations. This turns them into text you can ask questions
-  about, and every answer shows the words it came from.</p>
+  <p>A wearable hears your conversations. This turns them into text you can ask about.</p>
 </div>"""
 
-STEPS = [("⌚", "Wearable", "records voice, plus heart rate, steps, movement and temperature"),
-         ("📱", "Phone", "passes it on"),
-         ("🖥️", "Backend", "fixes what broke on the way, saves it"),
-         ("🗄️", "Database", "keeps each conversation as text"),
-         ("💬", "Assistant", "answers questions, and shows its source")]
+STEPS = [("⌚", "Wearable"), ("📱", "Phone"), ("🖥️", "Backend"), ("🗄️", "Database"), ("💬", "Assistant")]
 
 
 def show():
@@ -36,8 +29,5 @@ def show():
         st.switch_page(LINKS["ask"])
     st.write("")
     style.flow(STEPS)
-    st.write("")
-    st.subheader("Where each part lives")
-    st.image(str(CONTENT / "architecture.png"), width="stretch")
 
 ### EOF

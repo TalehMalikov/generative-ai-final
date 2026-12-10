@@ -41,7 +41,7 @@ def show():
     """
     The page: the simulation.
     """
-    style.page_title("Live", "How a wearer's day travels from the wearable to the assistant. A real (synthetic) day, replayed.")
+    style.page_title("Live")
     error, html = load_simulation()
     if error:
         st.error(error)

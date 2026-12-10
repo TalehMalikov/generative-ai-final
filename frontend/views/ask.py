@@ -23,9 +23,7 @@ ASSISTANT_URL = os.environ.get("ASSISTANT_URL", "http://assistant:8200").rstrip(
 TIMEOUT_SECONDS = 120
 PEOPLE = {1: "Nurse", 2: "Bike courier", 3: "Gardener"}
 NAMES = {"claude": "Claude", "openai": "OpenAI"}
-NOTICE = ("Recordings also catch people who never agreed to be recorded. Answers come only from this "
-          "wearer's transcripts, cite the excerpts they use, and have contact details removed. "
-          "The wearers here are synthetic.")
+NOTICE = "Recordings include people who never agreed to be recorded, so answers use only this wearer's conversations."
 # questions with known answers (eval/questions.json): button label -> question; the last shows a guard rail
 SAMPLES = {1: {"Restaurant booked?": "Did they book the restaurant for Mom's birthday dinner yet?",
                "The dog": "What is the dog called and why did he wake up?",
@@ -165,7 +163,8 @@ def show():
     """
     _, page, _ = st.columns([1, 4, 1])
     with page:
-        style.page_title("Ask about a wearer's day", NOTICE)
+        style.page_title("Ask")
+        st.info(NOTICE, icon=":material/privacy_tip:")
         error, info = get_devices()
         if error:
             st.error(error)
@@ -180,11 +179,13 @@ def show():
         # pick a wearer, and a model if there are two
         ids = [d["device_id"] for d in info["devices"]]
         left, right = st.columns([3, 2])
-        device_id = left.segmented_control("Wearer", ids, default=ids[0], required=True,
-                                           format_func=lambda d: f"{d} · {PEOPLE.get(d, 'Wearer')}")
-        options = info["providers"] + (["both"] if len(info["providers"]) > 1 else [])
-        provider = right.segmented_control("Model", options, default=info["default_provider"], required=True,
-                                           format_func=lambda p: {"both": "Both"}.get(p, NAMES.get(p, p)))
+        device_id = left.segmented_control("Wearer", ids, default=ids[0], required=True, label_visibility="collapsed",
+                                           format_func=lambda d: PEOPLE.get(d, f"Wearer {d}"))
+        provider = info["default_provider"]
+        if len(info["providers"]) > 1:
+            provider = right.segmented_control("Model", info["providers"] + ["both"], default=provider, required=True,
+                                               label_visibility="collapsed",
+                                               format_func=lambda p: {"both": "Both"}.get(p, NAMES.get(p, p)))
 
         # [1] each wearer keeps its own chat
         chats = st.session_state.setdefault("chats", {})

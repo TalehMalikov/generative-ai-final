@@ -63,8 +63,7 @@ docker compose up --build -d ui      # the indexer, the assistant and the websit
 ```
 
 Open http://localhost:8501. Its pages: the project at a glance, **Live** (the practice day
-replayed in the browser, no wearable needed), **Ask** (the assistant), **Engineering** (the
-problems behind it, with their code and proof), how AI was used, and the paper. To score the assistant:
+replayed in the browser, no wearable needed), **Ask** (the assistant), how AI was used, and the paper. To score the assistant:
 `python eval/run.py openai` (writes `eval/results.md`).
 
 The live page plays `frontend/replay.json`, the practice day's real numbers. After a new run,

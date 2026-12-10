@@ -21,8 +21,8 @@
   #nums { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: 14px; }
   .num { border: 1px solid #E2E8F0; border-radius: 14px; padding: 12px 16px; }
   .num b { display: block; font-size: 28px; font-variant-numeric: tabular-nums; }
-  .num span { color: #64748B; font-size: 15px; }
-  .key { display: flex; gap: 22px; justify-content: center; color: #475569; font-size: 15px; margin: 2px 0 12px; }
+  .num span { color: #64748B; font-size: 17px; }
+  .key { display: flex; gap: 28px; justify-content: center; color: #475569; font-size: 17px; margin: 2px 0 12px; }
   .key i { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
 </style></head><body>
 <div id="app">
@@ -33,8 +33,8 @@
     <button id="restart">Start over</button>
   </div>
   <svg id="s" viewBox="0 0 1000 340"></svg>
-  <div class="key"><span><i style="background:#F97316"></i>voice</span><span><i style="background:#3B82F6"></i>body sensors: heart rate, steps, movement, temperature</span>
-    <span><i style="background:#EF4444"></i>broken, removed</span><span><i style="background:#10B981"></i>conversation as text</span></div>
+  <div class="key"><span><i style="background:#F97316"></i>voice</span><span><i style="background:#3B82F6"></i>sensors</span>
+    <span><i style="background:#EF4444"></i>broken</span><span><i style="background:#10B981"></i>text</span></div>
   <div id="say"></div>
   <div id="nums"></div>
 </div>
@@ -70,7 +70,7 @@ for (const [k, [x, y, w, h, icon, label]] of Object.entries(B)) {
   boxes[k] = el("rect", {x: x - w / 2, y: y - h / 2, width: w, height: h, rx: 16, fill: "#fff", stroke: "#E2E8F0", "stroke-width": 2}, g);
   el("text", {x, y: y - 8, "text-anchor": "middle", "font-size": 24}, g).textContent = icon;
   el("text", {x, y: y + 18, "text-anchor": "middle", "font-size": 17, "font-weight": 700, fill: "#0F172A"}, g).textContent = label;
-  status[k] = el("text", {x, y: y + 38, "text-anchor": "middle", "font-size": 14, fill: "#64748B"}, g);
+  status[k] = el("text", {x, y: y + 40, "text-anchor": "middle", "font-size": 16, fill: "#64748B"}, g);
 }
 const popLayer = el("g", {});
 
@@ -90,7 +90,7 @@ function reset() {
     const r = rng(42 + i), times = Array.from({length: d.corrupt + d.duplicates}, () => r() * DAY_MS).sort((a, b) => a - b);
     return {...d, hr: null, steps: 0, base: 0, boot: 0, minute: 0, talking: false, convDone: 0, brokenAt: times, bIdx: 0};
   });
-  say("7 in the morning. A nurse, a bike courier and a gardener put on their wearables. Each one records <b>voice</b> whenever someone talks, and <b>heart rate, steps, movement and temperature</b> all day.", 4500);
+  say("No real wearable here: this plays back a recorded sample day. A nurse, a courier and a gardener each wear one. It records <b>voice</b> when someone talks, and <b>heart rate, steps, movement and temperature</b> all day.", 5000);
 }
 // one plain sentence about what is happening; important ones are held for a few seconds
 function say(text, holdMs = 0) {
@@ -131,21 +131,21 @@ function advance(to) {
       send(route(k, "BE"), COLOR.broken, 6, () => { stats.broken++; pop("BE", "✗ broken, removed", COLOR.broken); });
     }
     const talkingNow = d.conversations.some(([s, e]) => s <= to && to <= e);
-    if (talkingNow && !d.talking) say(`${clock(to)} · <b>${NAMES[k]}</b> is talking, so the wearable is recording their voice: 50 small pieces a second go to the phone, then on to the backend.`, 1500);
+    if (talkingNow && !d.talking) say(`${clock(to)} · <b>${NAMES[k]}</b> is talking. Their voice goes to the phone, then to the backend.`, 1500);
     d.talking = talkingNow;
     while (d.convDone < d.conversations.length && d.conversations[d.convDone][1] + END_GAP_MS < to) {
       const [, , text] = d.conversations[d.convDone++];
       send([at("BE"), at("DB")], COLOR.text, 9, () => {
         stats.texts++; flash("DB", COLOR.text);
-        const words = text.split(" ").slice(0, 16).join(" ");
-        say(`The conversation ended, so the backend turned ${NAMES[k]}'s voice into text and saved it: <i>“${words} …”</i>`, 3200);
+        const words = text.split(" ").slice(0, 12).join(" ");
+        say(`A conversation ended. The backend turned it into text: <i>“${words} …”</i>`, 3200);
         send([at("DB"), at("AS")], COLOR.text, 9, () => flash("AS", COLOR.text));
       });
     }
   }
   if (!done && to >= DAY_MS) {
     done = true;
-    say(`11 at night. The day is over: <b>${stats.texts} conversations</b> saved as text. Now you can ask the assistant about any of them.`, 1e9);
+    say(`The day is over: <b>${stats.texts} conversations</b> saved as text. Now you can ask about them.`, 1e9);
   }
 }
 
@@ -169,16 +169,15 @@ function panels() {
   document.getElementById("clock").textContent = clock(sim);
   devs.forEach(d => {
     const s = status["W" + d.device_id];
-    s.textContent = d.talking ? "🎙 recording voice" : `♥ ${d.hr ?? "–"} · ${d.steps.toLocaleString()} steps`;
+    s.textContent = d.talking ? "🎙 talking" : `♥ ${d.hr ?? "–"}`;
     s.setAttribute("fill", d.talking ? "#E11D48" : "#64748B");
   });
-  status.BE.textContent = "checks and repairs";
   status.DB.textContent = `${stats.texts} conversations`;
   status.AS.textContent = done ? "ready" : "";
-  if (!devs.some(d => d.talking) && !done) say(`${clock(sim)} · Nobody is talking, so there is no voice right now. Every second, each wearable still sends heart rate, steps, movement and temperature.`);
-  document.getElementById("nums").innerHTML = [[stats.voice.toLocaleString(), "pieces of voice (20 ms each)"],
+  if (!devs.some(d => d.talking) && !done) say(`${clock(sim)} · Nobody is talking. The sensors keep sending every second.`);
+  document.getElementById("nums").innerHTML = [[stats.voice.toLocaleString(), "voice pieces"],
     [stats.sensors.toLocaleString(), "sensor readings"],
-    [stats.broken.toLocaleString(), "broken pieces removed"], [stats.texts, "conversations turned into text"]]
+    [stats.broken.toLocaleString(), "broken, removed"], [stats.texts, "conversations"]]
     .map(([v, k]) => `<div class="num"><b>${v}</b><span>${k}</span></div>`).join("");
 }
 
