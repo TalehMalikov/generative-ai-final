@@ -32,10 +32,10 @@ day and checks it (about 5 minutes); after that it keeps what is saved (under a 
 A Cloudflare quick tunnel puts the website on the internet, so a visitor needs only a browser.
 It runs as one more container, needs no account or domain, and opens no port on this machine.
 The site stays up only while this machine and Docker run, and the address changes each time
-the tunnel starts. Set `UI_PASSWORD` in `.env` first:
+the tunnel starts. Setting `UI_PASSWORD` in `.env` adds a password screen:
 
 ```
-bash scripts/publish.sh        # start the link and print its address (refuses without a password)
+bash scripts/publish.sh        # start the link and print its address
 bash scripts/publish.sh stop   # take it down
 ```
 

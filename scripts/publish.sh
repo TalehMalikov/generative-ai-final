@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Puts the website on the internet through a Cloudflare quick tunnel, behind its password,
-# and prints the address. Needs UI_PASSWORD in .env and the site running (scripts/demo.sh).
+# Puts the website on the internet through a Cloudflare quick tunnel and prints the address.
+# Needs the site running (scripts/demo.sh); UI_PASSWORD in .env adds a password screen.
 # Usage: bash scripts/publish.sh          start the public link
 #        bash scripts/publish.sh stop     take it down (the site stays up on this machine)
 set -euo pipefail
@@ -12,13 +12,12 @@ if [ "${1:-}" = "stop" ]; then
   exit 0
 fi
 
-# never publish without a password; it is only checked for, never printed
+# say whether the site will ask for a password; it is only checked for, never printed
 if ! grep -qE '^UI_PASSWORD=.+' .env 2> /dev/null; then
-  echo "Set UI_PASSWORD in .env first."
-  exit 1
+  echo "No UI_PASSWORD in .env: the site is open to anyone with the link."
 fi
 
-# restart the website so it asks for the password, then start the tunnel
+# restart the website with the current settings, then start the tunnel
 docker compose up -d ui
 docker compose --profile public up -d tunnel
 
