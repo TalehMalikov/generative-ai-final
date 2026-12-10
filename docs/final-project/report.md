@@ -4,8 +4,8 @@
 
 Taleh Malikov · MPCS 57200 Generative AI · University of Chicago · December 9, 2026
 
-- **Live website:** http://wearable.tmalikov.com (pages: Live, Ask, AI usage, Paper)
-- **Code:** https://github.com/TalehMalikov/generative-ai-final/tree/platform (`platform` is the
+- **Live website:** [http://wearable.tmalikov.com](http://wearable.tmalikov.com) (pages: Live, Ask, AI usage, Paper)
+- **Code:** [https://github.com/TalehMalikov/generative-ai-final/tree/platform](https://github.com/TalehMalikov/generative-ai-final/tree/platform) (`platform` is the
   latest branch; `main` has the same code). It leaves out the hiring challenge's emulator and
   sample data, which are not mine to share, so the website is the way to see it running.
 
@@ -344,8 +344,8 @@ got a part-time job (full-time when I graduate).
 
 ## Links
 
-- **Website:** http://wearable.tmalikov.com — Live, Ask, AI usage and Paper.
-- **Code:** https://github.com/TalehMalikov/generative-ai-final/tree/platform, the latest branch
+- **Website:** [http://wearable.tmalikov.com](http://wearable.tmalikov.com) — Live, Ask, AI usage and Paper.
+- **Code:** [https://github.com/TalehMalikov/generative-ai-final/tree/platform](https://github.com/TalehMalikov/generative-ai-final/tree/platform), the latest branch
   (`main` has the same code):
     - `README.md`: how it runs;
     - `PAPER.md`: the technical write-up (also on the website);
@@ -372,5 +372,5 @@ got a part-time job (full-time when I graduate).
    1997 (the usual statement of Goodhart's law).
 10. Illinois Biometric Information Privacy Act, 740 ILCS 14; Illinois eavesdropping law, 720 ILCS 5/14-2.
 11. OpenAI, API platform documentation: data controls and the Responses API `store` parameter.
-12. pgvector (github.com/pgvector/pgvector); LangChain text splitters; Streamlit; Cloudflare Tunnel
+12. pgvector ([github.com/pgvector/pgvector](https://github.com/pgvector/pgvector)); LangChain text splitters; Streamlit; Cloudflare Tunnel
     (TryCloudflare) documentation.
