@@ -19,6 +19,17 @@ transcript excerpts it used, checked before it is shown. How it works and how we
 - Docker with Compose 2.20 or later, 4 GB of memory and 8 GB of free disk for Docker
 - On Windows: Docker Desktop (WSL 2) and Git Bash. Don't clone into OneDrive.
 
+## Demo in one command
+
+```
+cp .env.example .env       # then set OPENAI_API_KEY
+bash scripts/demo.sh       # the backend, the practice day, the assistant and the website
+```
+
+It opens http://localhost:8501 when everything is ready. The first time it streams the practice
+day and checks it (about 5 minutes); after that it keeps what is saved (under a minute).
+`bash scripts/demo.sh fresh` starts again from an empty database. The steps it runs are below.
+
 ## Run
 
 ```
