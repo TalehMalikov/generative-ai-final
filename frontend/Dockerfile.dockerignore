@@ -6,6 +6,7 @@
 !frontend/simulation.html
 !frontend/replay.json
 !frontend/views/*.py
+!frontend/.streamlit/config.toml
 !README.md
 !DESIGN.md
 !KAFKA.md

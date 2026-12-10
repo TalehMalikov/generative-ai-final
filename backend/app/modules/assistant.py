@@ -55,7 +55,8 @@ async def devices(request: Request):
     ready = llm.ready_providers()
     default = llm.default_provider()
     return {"devices": [dict(r) for r in rows], "providers": ready,
-            "default_provider": default if default in ready else (ready or [default])[0]}
+            "default_provider": default if default in ready else (ready or [default])[0],
+            "models": {"openai": llm.OPENAI_MODEL, "claude": llm.CLAUDE_MODEL}, "meaning_check": MEANING_CHECK}
 
 
 @app.post("/v1/ask")

@@ -1,53 +1,50 @@
 # home.py
 #
-# The home page: what the platform is, the big picture, and what each page shows.
+# The home page: one line on what this is, two ways in, three steps, four numbers, the big picture.
 ##
 
 import streamlit as st
 
-from views.content import CONTENT, column
+from views import style
+from views.content import CONTENT
 
-NUMBERS = [("Wearers", "3", "synthetic, one practice day"),
-           ("Audio frames", "77,321", "repaired, ordered, saved"),
-           ("Conversations", "27", "transcribed and indexed"),
-           ("Validator", "151/151", "report rows right, 27/27 transcripts"),
-           ("Assistant", "48/48", "eval answers right, gpt-5.5")]
+LINKS = {}                 # app.py fills in the pages the buttons open
 
-PAGES = """
-| Page | What is there |
-|---|---|
-| **Live architecture** | the practice day replayed through every service, in the browser: frames, repairs, a processor crash, transcripts, reports |
-| **Ask** | the assistant: ask about one wearer's day; each answer cites the excerpts it used and shows whether it passed the checks |
-| **Documentation** | how the backend, the Kafka services and the AI layer work |
-| **AI usage** | which AI did what: Claude Code built it with me, GPT-5.5 runs inside it, Codex reviewed it; every prompt and every eval run |
-| **Paper** | the project write-up: course ideas used, responsible AI, what the model does behind the search, what failed |
-"""
+HERO = """<div class="hero">
+  <div class="eyebrow">MPCS 57200 Generative AI · final project</div>
+  <h1>From a wearable's raw bytes<br>to <span>answers you can check</span></h1>
+  <p>A backend that repairs what wearables send and transcribes each conversation, and an
+  assistant that answers questions about a wearer's day, citing the words it used.</p>
+</div>"""
 
-DATA = """
-**About the data.** A wearable records the voice of everyone nearby, and its sensors are health
-data: heart rate, steps, movement, skin temperature. The three wearers here are synthetic (a nurse,
-a bike courier and a gardener, made up for a backend challenge), so nobody real was recorded.
-The assistant still treats the data as if it were real: one device's data per question, the
-device filter in the database query, contact details removed, no question text in the logs.
-"""
+STEPS = [("1 · Collect", "Wearable → phone", "Voice in 20 ms frames while someone talks, and one sensor reading a second: heart rate, steps, temperature."),
+         ("2 · Process", "Repair and save", "Bad and resent frames are dropped, every frame is saved once, each conversation is transcribed."),
+         ("3 · Understand", "Ask, and check", "Search finds the right excerpts, GPT-5.5 answers citing them, and code checks the answer before you see it.")]
+
+NUMBERS = [("Practice day", "3", "synthetic wearers, 16 hours"),
+           ("Frames", "77,321", "audio frames repaired and saved"),
+           ("Validator", "151/151", "report rows right · 27/27 transcripts"),
+           ("Assistant", "48/48", "evaluation answers right (GPT-5.5)")]
 
 
 def show():
     """
-    The page: a short introduction, the numbers, the big picture, the pages.
+    The page.
     """
-    with column():
-        st.title("Wearable platform")
-        st.markdown("Phones stream raw bytes from wearables. The backend repairs the streams, saves "
-                    "the frames, transcribes each conversation and builds a daily report per wearer. "
-                    "On top, an assistant answers questions about a wearer's day and shows the "
-                    "transcript excerpts it used, checked before they are shown.")
-    for col, (label, value, help_text) in zip(st.columns(len(NUMBERS)), NUMBERS):
-        col.metric(label, value, help=help_text, border=True)
-    st.image(str(CONTENT / "architecture.png"),
-             caption="Collect, process, understand: every box is its own container")
-    with column():
-        st.markdown(PAGES)
-        st.info(DATA)
+    st.html(HERO)
+    left, right, _ = st.columns([1, 1, 3])
+    if left.button("Watch it live", icon=":material/play_circle:", type="primary", width="stretch"):
+        st.switch_page(LINKS["live"])
+    if right.button("Ask the assistant", icon=":material/forum:", width="stretch"):
+        st.switch_page(LINKS["ask"])
+    st.write("")
+    style.cards(STEPS)
+    style.cards(NUMBERS)
+    st.write("")
+    st.subheader("The big picture")
+    st.image(str(CONTENT / "architecture.png"), width="stretch")
+    st.caption("Every box is its own container. The wearers and their conversations are synthetic; "
+               "the system still treats them as private: one wearer's data per question, contact details removed, "
+               "no question text in the logs.")
 
 ### EOF

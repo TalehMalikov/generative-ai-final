@@ -15,31 +15,23 @@ from pathlib import Path
 import streamlit as st
 import streamlit.components.v1 as components
 
+from views import style
+
 HERE = Path(__file__).resolve().parent.parent
 PLACEHOLDER = "/*REPLAY*/null"
-HEIGHT = 800
+HEIGHT = 760
 
 EXPLAINED = """
-**What you are watching.** There is no real wearable here. This is the practice day (three synthetic
-wearers, 07:00 to 23:00 UTC on 2026-03-14) as the backend saw it, played back at up to 30 minutes
-a second. Every total, heart rate, step count, gap time and transcript is the real one from that
-run; where in the day each corrupt or resent frame appears is drawn at random.
-
-| Colour | What it is | Where it ends |
-|---|---|---|
-| 🔵 sensors | one frame a second: heart rate, steps, accelerometer, temperature | Postgres |
-| 🟠 audio | 640 bytes per 20 ms, only while someone is talking | Postgres |
-| 🔴 corrupt | the CRC-32 does not match the bytes | dropped by Ingest |
-| 🟣 resent | the phone sent a frame again after a reconnect | dropped by the Processor: already saved |
-| 🟢 event | conversation closed, transcript ready, chunks indexed | Transcription, Indexer, Summary |
-| 🟡 day closed | every device has been quiet; the day's report is built | Summary, then the API |
-
-**Things to notice.** Device 1 has partition 0 to itself; devices 2 and 3 share partition 2, so
-partition 1 is empty and Processor 2 sits idle (Kafka assigns partitions by key, not by load).
-*Crash processor 3* stops it: partition 2's frames wait in Kafka, move to Processor 2 from the
-offsets saved in Postgres, and nothing is lost or saved twice. Device 2 runs firmware v1, which
-sends no temperature. Step counts are counted since boot, so a reboot starts them from 0 again;
-the panel adds them up.
+- **No wearable needed.** This is the practice day as the backend saw it: three synthetic wearers,
+  07:00 to 23:00 UTC. Heart rates, steps, gap times, totals and transcripts are the real ones;
+  only where in the day each bad frame appears is random.
+- **Partitions follow the device, not the load.** Device 1 has partition 0; devices 2 and 3 share
+  partition 2, so partition 1 is empty and Processor 2 waits.
+- **Crash a processor.** Its partition's frames wait in Kafka, then Processor 2 takes them from
+  the offsets saved in Postgres. Nothing is lost or saved twice.
+- **After each conversation** it is closed, transcribed, split into chunks and embedded into
+  pgvector, which is what the assistant searches.
+- **Firmware v1** (the bike courier) sends no temperature, and step counts restart after a reboot.
 """
 
 
@@ -60,16 +52,16 @@ def load_simulation():
 
 def show():
     """
-    The page: the simulation, then what it shows.
+    The page: the simulation, then what to look for.
     """
-    st.title("Live architecture")
-    st.caption("From the wearable to the phone, the backend and the assistant: the practice day, replayed.")
+    style.page_title("Live architecture", "The practice day, replayed through every service: wearable → phone → backend → assistant.")
     error, html = load_simulation()
     if error:
         st.error(error)
         return
     # [0] runs in its own iframe, with its own scripts
     components.html(html, height=HEIGHT)
-    st.markdown(EXPLAINED)
+    with st.expander("What am I looking at?", icon=":material/help:"):
+        st.markdown(EXPLAINED)
 
 ### EOF

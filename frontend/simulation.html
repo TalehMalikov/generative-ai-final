@@ -9,299 +9,351 @@
   are the real ones; where in the day a corrupt or resent frame appears is drawn at random.
 -->
 <html><head><meta charset="utf-8"><style>
-  body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: #f7f9fc; color: #263238; }
-  #bar { display: flex; gap: 10px; align-items: center; padding: 6px 4px 10px; flex-wrap: wrap; }
-  #clock { font: 700 22px "Segoe UI", sans-serif; min-width: 92px; }
-  button, select { font: 14px "Segoe UI", sans-serif; padding: 5px 12px; border-radius: 8px; border: 1px solid #b0bec5; background: #fff; cursor: pointer; }
-  button:hover { background: #eceff1; }
-  .legend { font-size: 13px; color: #546e7a; margin-left: auto; }
-  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin: 0 4px 0 10px; vertical-align: -1px; }
-  #main { display: flex; gap: 12px; }
-  #stage { flex: 1; min-width: 0; }
-  canvas { width: 100%; background: #fff; border-radius: 14px; box-shadow: 0 2px 6px rgba(0,0,0,.08); display: block; }
-  #side { width: 300px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
-  .card { background: #fff; border-radius: 12px; padding: 8px 12px; box-shadow: 0 2px 6px rgba(0,0,0,.08); }
-  .card h4 { margin: 0 0 4px; font-size: 13px; color: #455a64; }
-  .dev { display: grid; grid-template-columns: 1fr auto; row-gap: 1px; }
-  .talk { color: #e53935; font-weight: 700; }
-  .nums { display: grid; grid-template-columns: 1fr auto; row-gap: 1px; }
-  .nums b { text-align: right; }
-  #transcript { min-height: 74px; color: #37474f; line-height: 1.35; }
-  #log { font: 12px Consolas, monospace; color: #455a64; line-height: 1.45; min-height: 104px; }
-  #frame { display: flex; margin-top: 10px; font-size: 12px; border-radius: 10px; overflow: hidden; box-shadow: 0 2px 6px rgba(0,0,0,.08); }
-  #frame div { padding: 5px 6px; text-align: center; background: #fff; border-right: 1px solid #eceff1; }
-  #frame div b { display: block; font: 700 12px Consolas, monospace; color: #1565c0; }
+  :root { --bg: #0B1120; --card: #111A2E; --line: #1F2A44; --text: #E2E8F0; --muted: #94A3B8; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Inter, "Segoe UI", system-ui, sans-serif; color: var(--text); background: transparent; }
+  #app { background: var(--bg); border-radius: 18px; padding: 14px 16px 16px; max-width: 1520px; margin: 0 auto; }
+  #top { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+  #clock { font: 600 28px "Cascadia Mono", Consolas, monospace; letter-spacing: 1px; }
+  #day { color: var(--muted); font-size: 13px; margin-right: auto; }
+  .btn { background: #18223A; color: var(--text); border: 1px solid #2A3858; border-radius: 10px; padding: 7px 14px;
+         font: 500 13px Inter, "Segoe UI", sans-serif; cursor: pointer; }
+  .btn:hover { background: #22305A; }
+  .btn.on { background: #4F46E5; border-color: #6366F1; }
+  .btn.danger { border-color: #7F1D1D; color: #FCA5A5; }
+  .seg { display: flex; }
+  .seg .btn { border-radius: 0; margin-left: -1px; }
+  .seg .btn:first-child { border-radius: 10px 0 0 10px; }
+  .seg .btn:last-child { border-radius: 0 10px 10px 0; }
+  #bar { height: 4px; background: #18223A; border-radius: 2px; margin-bottom: 12px; overflow: hidden; }
+  #fill { height: 100%; width: 0; background: linear-gradient(90deg, #6366F1, #22D3EE); }
+  #main { display: flex; gap: 14px; justify-content: center; }
+  #stage { flex: 1; min-width: 0; max-width: 1180px; }
+  canvas { width: 100%; display: block; }
+  #side { width: 280px; flex: none; display: flex; flex-direction: column; gap: 10px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; }
+  .card h4 { margin: 0 0 8px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  .wearer { display: grid; grid-template-columns: 30px 1fr auto; align-items: center; column-gap: 9px; padding: 5px 0; }
+  .avatar { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 700;
+            font-size: 13px; background: #2E1065; color: #C4B5FD; grid-row: span 2; }
+  .name { font-weight: 600; font-size: 13px; }
+  .meta { color: var(--muted); font-size: 12px; }
+  .hr { font-weight: 700; font-size: 15px; text-align: right; }
+  .hr small { color: var(--muted); font-weight: 400; font-size: 11px; }
+  .talk { font-size: 11px; padding: 1px 8px; border-radius: 99px; background: #4C0519; color: #FDA4AF; justify-self: end; }
+  .quiet { font-size: 11px; color: #475569; justify-self: end; }
+  .kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .kpi { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 8px 11px; }
+  .kpi b { display: block; font-size: 21px; font-weight: 700; }
+  .kpi span { color: var(--muted); font-size: 11px; }
+  #transcript { font-size: 13px; line-height: 1.5; color: #CBD5E1; min-height: 80px; }
+  #log { font: 12px "Cascadia Mono", Consolas, monospace; color: var(--muted); line-height: 1.7; min-height: 84px; }
+  #log div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 </style></head><body>
-<div id="bar">
-  <span id="clock">07:00:00</span>
-  <button id="play">Pause</button>
-  <select id="speed">
-    <option value="120">2 min / s</option>
-    <option value="600" selected>10 min / s</option>
-    <option value="1800">30 min / s</option>
-  </select>
-  <button id="restart">Restart</button>
-  <button id="crash">Crash processor 3</button>
-  <span class="legend"><span class="dot" style="background:#1e88e5"></span>sensors
-    <span class="dot" style="background:#fb8c00"></span>audio
-    <span class="dot" style="background:#e53935"></span>corrupt
-    <span class="dot" style="background:#8e24aa"></span>resent
-    <span class="dot" style="background:#43a047"></span>event</span>
-</div>
-<div id="main">
-  <div id="stage"><canvas id="c" width="1000" height="530"></canvas>
-    <div id="frame">
-      <div><b>5A A5</b>magic</div><div><b>02</b>version</div><div><b>01|02</b>type</div><div><b>01 00</b>device</div>
-      <div><b>03</b>boot</div><div><b>00</b>flags</div><div><b>2C 01</b>seq</div><div><b>8 bytes</b>timestamp ms</div>
-      <div><b>80 02</b>length</div><div style="flex:1"><b>640 B audio · 9–11 B sensors</b>payload</div><div><b>4 bytes</b>CRC-32</div>
+<div id="app">
+  <div id="top">
+    <span id="clock">07:00:00</span><span id="day">practice day · UTC</span>
+    <button class="btn" id="play">⏸ Pause</button>
+    <div class="seg">
+      <button class="btn" data-speed="60">1 min/s</button>
+      <button class="btn on" data-speed="600">10 min/s</button>
+      <button class="btn" data-speed="1800">30 min/s</button>
     </div>
+    <button class="btn" id="restart">↺ Restart</button>
+    <button class="btn danger" id="crash">⚡ Crash processor 3</button>
   </div>
-  <div id="side">
-    <div class="card" id="devices"></div>
-    <div class="card"><h4>Pipeline</h4><div class="nums" id="nums"></div></div>
-    <div class="card"><h4 id="thead">Latest transcript</h4><div id="transcript">Waiting for the first conversation to end…</div></div>
-    <div class="card"><h4>Events</h4><div id="log"></div></div>
+  <div id="bar"><div id="fill"></div></div>
+  <div id="main">
+    <div id="stage"><canvas id="c"></canvas></div>
+    <div id="side">
+      <div class="card"><h4>Wearers · synthetic</h4><div id="wearers"></div></div>
+      <div class="kpis" id="kpis"></div>
+      <div class="card"><h4 id="thead">Latest transcript</h4><div id="transcript">Waiting for the first conversation to end…</div></div>
+      <div class="card"><h4>Events</h4><div id="log"></div></div>
+    </div>
   </div>
 </div>
 <script>
 const R = /*REPLAY*/null;
-const DAY_MS = 16 * 3600 * 1000, QUIET_MS = 20000, END_GAP_MS = 5000;
-const ROLES = {1: "clinic", 2: "deliveries", 3: "allotment"};
-const PARTITION = {1: 0, 2: 2, 3: 2};            // key = device_id; devices 2 and 3 share partition 2
-const VISUAL_SPEED = 0.42;                        // canvas units per real millisecond
+const W = 1180, H = 600, DAY_MS = 16 * 3600 * 1000, QUIET_MS = 20000, END_GAP_MS = 5000;
+const PX_PER_MS = 0.45;                                   // how fast a dot moves on screen
+const PEOPLE = {1: "Nurse", 2: "Bike courier", 3: "Gardener"};
+const PARTITION = {1: 0, 2: 2, 3: 2};                     // key = device_id: devices 2 and 3 share partition 2
+const COLOR = {device: "#A78BFA", net: "#38BDF8", work: "#34D399", kafka: "#FBBF24", store: "#60A5FA", ai: "#F472B6"};
+const DOT = {sensor: "#38BDF8", audio: "#FB923C", corrupt: "#F87171", resent: "#C084FC", event: "#34D399", report: "#FACC15"};
+const ROW = [72, 182, 292], LOW = 488, BUS = 400, FONT = "Inter, Segoe UI, sans-serif";
 
-// ---- boxes: [x, y, w, h, title, subtitle, colour] in canvas units
-const C = {purple: "#8e24aa", blue: "#1e88e5", green: "#43a047", orange: "#fb8c00", red: "#e53935", grey: "#90a4ae"};
-const B = {
-  W1: [20, 30, 110, 64, "Wearable 1", ROLES[1], C.purple], W2: [20, 130, 110, 64, "Wearable 2", ROLES[2], C.purple],
-  W3: [20, 230, 110, 64, "Wearable 3", ROLES[3], C.purple],
-  P1: [165, 30, 110, 64, "Phone 1", "TCP", C.purple], P2: [165, 130, 110, 64, "Phone 2", "TCP", C.purple],
-  P3: [165, 230, 110, 64, "Phone 3", "TCP", C.purple],
-  GW: [310, 130, 110, 64, "Gateway", "nginx · TLS", C.blue], IN: [430, 130, 110, 64, "Ingest", "frames · CRC", C.green],
-  KF: [550, 95, 110, 134, "Kafka", "frames", C.orange],
-  PR1: [700, 30, 110, 64, "Processor 1", "partition 0", C.green], PR2: [700, 130, 110, 64, "Processor 2", "idle: p1 empty", C.green],
-  PR3: [700, 230, 110, 64, "Processor 3", "partition 2", C.green],
-  PG: [850, 130, 120, 64, "Postgres", "frames · days", C.blue],
-  CL: [310, 330, 110, 64, "Kafka", "closed events", C.orange], TR: [430, 330, 110, 64, "Transcription", "×2", C.green],
-  RD: [550, 330, 110, 64, "Kafka", "transcript-ready", C.orange], IX: [700, 330, 110, 64, "Indexer", "chunks · BGE", C.green],
-  VX: [850, 330, 120, 64, "pgvector", "chunks", C.blue],
-  TB: [430, 440, 110, 64, "Transcriber", "speech → text", C.grey], SM: [550, 440, 110, 64, "Summary", "day reports", C.green],
-  AP: [700, 440, 110, 64, "API", "/v1/summary", C.blue], AS: [850, 440, 120, 64, "Assistant", "RAG · GPT-5.5", C.red],
-};
-const mid = k => [B[k][0] + B[k][2] / 2, B[k][1] + B[k][3] / 2];
-const lane = p => [605, 135 + p * 37];
-const EDGES = [["W1","P1"],["W2","P2"],["W3","P3"],["P1","GW"],["P2","GW"],["P3","GW"],["GW","IN"],["IN","KF"],
-  ["KF","PR1"],["KF","PR2"],["KF","PR3"],["PR1","PG"],["PR2","PG"],["PR3","PG"],["CL","TR"],["TR","TB"],["TR","RD"],
-  ["RD","IX"],["IX","VX"],["RD","SM"],["SM","AP"],["VX","AS"]];
+// ---- the boxes, in canvas units
+const B = {};
+const box = (k, x, y, w, h, title, sub, colour) => { B[k] = {x, y, w, h, title, sub, colour}; };
+[1, 2, 3].forEach(i => {
+  box("W" + i, 20, ROW[i - 1] - 38, 135, 76, "Wearable " + i, PEOPLE[i], COLOR.device);
+  box("P" + i, 185, ROW[i - 1] - 38, 120, 76, "Phone " + i, "one TCP link", COLOR.device);
+  box("PR" + i, 800, ROW[i - 1] - 38, 150, 76, "Processor " + i, ["partition 0", "idle: p1 is empty", "partition 2"][i - 1], COLOR.work);
+});
+box("GW", 340, 144, 120, 76, "Gateway", "nginx · TLS", COLOR.net);
+box("IN", 490, 144, 120, 76, "Ingest", "frames · CRC", COLOR.work);
+box("KF", 640, 30, 130, 300, "Kafka", "", COLOR.kafka);
+box("PG", 1000, 144, 160, 76, "Postgres", "frames · days", COLOR.store);
+box("TR", 340, LOW - 38, 120, 76, "Transcription", "speech → text", COLOR.work);
+box("IX", 490, LOW - 38, 120, 76, "Indexer", "chunks · BGE", COLOR.work);
+box("VX", 640, LOW - 38, 130, 76, "pgvector", "384-d vectors", COLOR.store);
+box("AS", 800, LOW - 38, 150, 76, "Assistant", "RAG · GPT-5.5", COLOR.ai);
+box("RP", 1000, LOW - 38, 160, 76, "Daily report", "Summary · API", COLOR.store);
+const mid = k => [B[k].x + B[k].w / 2, B[k].y + B[k].h / 2];
+const lane = p => [705, ROW[p]];
+const KAFKA_IN = [640, 182], DROP = [1080, BUS];
 
 // ---- state
 const cv = document.getElementById("c"), g = cv.getContext("2d");
-let sim, last, playing = true, speed = 600, parts, pops, flash, stats, devs, logLines, crash, nextMinute, done;
+let sim, last, playing = true, speed = 600, parts, pops, flash, stats, devs, logLines, crash, done, typing, lastPanel = 0;
 
-function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+function fit() {
+  const dpr = window.devicePixelRatio || 1, w = cv.clientWidth, scale = w / W;
+  cv.width = w * dpr; cv.height = H * scale * dpr; cv.style.height = H * scale + "px";
+  g.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0);
+}
+function rng(seed) { return () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
   t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 const hhmm = ms => { const s = Math.floor(ms / 1000) + 7 * 3600;
   return [s / 3600, s / 60 % 60, s % 60].map(v => String(Math.floor(v)).padStart(2, "0")).join(":"); };
 const gapMs = t => { const [h, m, s] = t.split(":").map(Number); return ((h - 7) * 3600 + m * 60 + s) * 1000; };
 
 function reset() {
-  sim = 0; parts = []; pops = []; flash = {}; logLines = []; crash = null; nextMinute = 0; done = false;
-  stats = {sensor: 0, audio: 0, corrupt: 0, dup: 0, gaps: 0, closed: 0, transcripts: 0, chunks: 0};
+  sim = 0; parts = []; pops = []; flash = {}; logLines = []; crash = null; done = false;
+  stats = {sensor: 0, audio: 0, corrupt: 0, dup: 0, gaps: 0, closed: 0, transcripts: 0, chunks: 0, reports: 0};
   devs = R.devices.map((d, i) => {
     const r = rng(42 + i), spread = n => Array.from({length: n}, () => r() * DAY_MS).sort((a, b) => a - b);
-    return {...d, hr: null, steps: 0, stepBase: 0, bootSteps: 0, temp: null, minuteIdx: 0, talking: false, convDone: 0, gapDone: 0,
-            corruptAt: spread(d.corrupt), dupAt: spread(d.duplicates), cIdx: 0, dIdx: 0};
+    return {...d, hr: null, steps: 0, stepBase: 0, bootSteps: 0, temp: null, minuteIdx: 0, talking: false,
+            convDone: 0, gapDone: 0, corruptAt: spread(d.corrupt), dupAt: spread(d.duplicates), cIdx: 0, dIdx: 0};
   });
-  log("Phones connect; the day starts.");
+  log("phones connect; the day starts", DOT.sensor);
+  document.getElementById("transcript").textContent = "Waiting for the first conversation to end…";
+  document.getElementById("thead").textContent = "Latest transcript";
 }
-
-function log(text) { logLines.unshift(`${hhmm(sim)}  ${text}`); logLines.length = Math.min(logLines.length, 7); }
-
+function log(text, colour) {
+  logLines.unshift(`<div><span style="color:${colour}">●</span> ${hhmm(Math.min(sim, DAY_MS)).slice(0, 5)} ${text}</div>`);
+  logLines.length = Math.min(logLines.length, 5);
+}
 function procFor(device) {
   const p = PARTITION[device];
-  if (p === 2 && crash) return crash.phase === "moved" ? "PR2" : null;   // null: waits in Kafka
+  if (p === 2 && crash) return crash.phase === "moved" ? "PR2" : null;   // null: the frame waits in Kafka
   return ["PR1", "PR2", "PR3"][p];
 }
 
-// ---- particles travel along a list of points at a steady on-screen speed
+// ---- dots travel along a list of points at a steady on-screen speed
 function send(points, colour, radius, onArrive) {
   let len = 0; const seg = [];
-  for (let i = 1; i < points.length; i++) { const d = Math.hypot(points[i][0] - points[i-1][0], points[i][1] - points[i-1][1]); seg.push(d); len += d; }
+  for (let i = 1; i < points.length; i++) { const d = Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]); seg.push(d); len += d; }
   parts.push({points, seg, len, start: performance.now(), colour, radius, onArrive});
 }
+function pop(at, text, colour) { pops.push({at, text, colour, start: performance.now()}); }
 function frameRoute(d, upTo) {
   const k = d.device_id, route = [mid("W" + k), mid("P" + k), mid("GW"), mid("IN")];
   if (upTo === "IN") return route;
-  route.push(lane(PARTITION[k]));
+  route.push(KAFKA_IN, lane(PARTITION[k]));
   const pr = procFor(k);
-  if (!pr) return route;                          // stops in Kafka while processor 3 is down
+  if (!pr) return route;                                   // stops in Kafka while processor 3 is down
   route.push(mid(pr));
   return upTo === "PR" ? route : [...route, mid("PG")];
 }
-function pop(at, text, colour) { pops.push({at, text, colour, start: performance.now()}); }
 
-// ---- the simulated day moves on: spawn what happened in this stretch of time
-function advance(from, to) {
+// ---- the simulated day moves on: start what happened in this stretch of time
+function advance(to) {
   for (const d of devs) {
     const k = d.device_id;
-    // one dot per simulated minute of sensor frames, and audio while someone talks
+    // one dot per simulated minute of sensor frames, and audio dots while someone talks
     while (d.minuteIdx < d.minutes.length && d.minutes[d.minuteIdx][0] * 60000 < to) {
       const [, hr, steps, temp, audio] = d.minutes[d.minuteIdx++];
-      if (steps != null && steps < d.bootSteps) { d.stepBase += d.bootSteps; log(`device ${k} rebooted: steps start again from 0`); }
+      if (steps != null && steps < d.bootSteps) {             // steps count since boot: a reboot starts from 0
+        d.stepBase += d.bootSteps; log(`device ${k} rebooted`, DOT.resent); pop(mid("W" + k), "↻ reboot", DOT.resent);
+      }
       if (steps != null) d.bootSteps = steps;
       d.hr = hr ?? d.hr; d.steps = d.stepBase + d.bootSteps; d.temp = temp;
-      queueFrames(d, "#1e88e5", 3, () => { stats.sensor += 60; flash.PG = performance.now(); });
+      queueFrame(d, DOT.sensor, 3, () => { stats.sensor += 60; flash.PG = performance.now(); });
       const dots = Math.min(4, Math.ceil(audio / 750));
       for (let i = 0; i < dots; i++) {
         const share = Math.floor(audio / dots) + (i < audio % dots ? 1 : 0);
-        setTimeout(() => queueFrames(d, "#fb8c00", 3.5, () => { stats.audio += share; }), i * 90);
+        setTimeout(() => queueFrame(d, DOT.audio, 3.5, () => { stats.audio += share; flash.PG = performance.now(); }), i * 90);
       }
     }
     // corrupt frames die at Ingest, resent frames at the Processor
     while (d.cIdx < d.corruptAt.length && d.corruptAt[d.cIdx] < to) {
       d.cIdx++;
-      send(frameRoute(d, "IN"), "#e53935", 4, () => { stats.corrupt++; pop(mid("IN"), "✗ CRC", "#e53935"); });
+      send(frameRoute(d, "IN"), DOT.corrupt, 4, () => { stats.corrupt++; pop(mid("IN"), "✗ bad CRC", DOT.corrupt); });
     }
     while (d.dIdx < d.dupAt.length && d.dupAt[d.dIdx] < to) {
       d.dIdx++;
       const route = frameRoute(d, "PR");
-      send(route, "#8e24aa", 4, () => { stats.dup++; pop(route[route.length - 1], "✗ already saved", "#8e24aa"); });
+      send(route, DOT.resent, 4, () => { stats.dup++; pop(route[route.length - 1], "✗ already saved", DOT.resent); });
     }
-    // lost frames: the real gap times
+    // lost frames, at the real gap times
     while (d.gapDone < d.gaps.length && gapMs(d.gaps[d.gapDone]) < to) {
       d.gapDone++; stats.gaps++;
       const [a, b] = [mid("P" + k), mid("GW")];
-      pop([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - 8], "gap", "#546e7a");
+      pop([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + 30], "gap", "#64748B");
     }
-    // conversations: talking while inside one; 5 s after it ends, it is closed and transcribed
+    // conversations: 5 s after one ends, it is closed and transcribed
     d.talking = d.conversations.some(([s, e]) => s <= to && to <= e);
-    while (d.convDone < d.conversations.length && d.conversations[d.convDone][1] + END_GAP_MS < to) {
-      const conv = d.conversations[d.convDone++];
-      closeConversation(d, conv);
-    }
+    while (d.convDone < d.conversations.length && d.conversations[d.convDone][1] + END_GAP_MS < to)
+      closeConversation(d, d.conversations[d.convDone++]);
   }
-  // the end of the day: every day goes quiet, the reports are built
+  // the end of the day: every device has gone quiet, so the reports are built
   if (!done && to >= DAY_MS + QUIET_MS) { done = true; endOfDay(); }
 }
-
-function queueFrames(d, colour, radius, onSaved) {
+function queueFrame(d, colour, radius, onSaved) {
   const route = frameRoute(d, "PG");
-  if (route.length === 5) {                       // waiting in Kafka for processor 3's partition
-    send(route, colour, radius, () => { crash && crash.waiting.push([d, colour, radius, onSaved]); });
-  } else send(route, colour, radius, onSaved);
+  if (route.length === 6)                                  // ends in a Kafka lane: processor 3 is down
+    send(route, colour, radius, () => { if (crash) crash.waiting.push([colour, radius, onSaved]); else onSaved(); });
+  else send(route, colour, radius, onSaved);
 }
-
-function closeConversation(d, [start, end, text]) {
+function closeConversation(d, [start, , text]) {
   stats.closed++;
+  log(`${PEOPLE[d.device_id].toLowerCase()}: conversation closed`, DOT.event);
   const pr = procFor(d.device_id) || "PR1";
-  log(`device ${d.device_id}: conversation ${hhmm(start).slice(0, 5)} closed → transcription`);
-  send([mid(pr), mid("PG"), [910, 290], [365, 290], mid("CL"), mid("TR"), mid("TB")], "#43a047", 5, () => {
-    setTimeout(() => send([mid("TB"), mid("TR"), mid("RD")], "#43a047", 5, () => {
+  send([mid(pr), mid("PG"), DROP, [400, BUS], mid("TR")], DOT.event, 5, () => {
+    flash.TR = performance.now();
+    setTimeout(() => {
       stats.transcripts++; showTranscript(d, start, text);
-      send([mid("RD"), mid("IX"), mid("VX")], "#43a047", 5, () => { stats.chunks += Math.max(1, Math.ceil(text.length / 600)); });
-      send([mid("RD"), mid("SM")], "#43a047", 4, null);
-    }), 350);
+      send([mid("TR"), mid("IX"), mid("VX")], DOT.event, 5, () => {
+        stats.chunks += Math.max(1, Math.ceil(text.length / 600)); flash.VX = performance.now();
+      });
+    }, 400);
   });
 }
-
 function endOfDay() {
-  log("Every device has gone quiet: day-closed → Summary");
-  devs.forEach((d, i) => setTimeout(() => send([mid("PG"), [910, 290], [365, 290], mid("CL"), [365, 425], [605, 425], mid("SM")],
-    "#fdd835", 6, () => send([mid("SM"), mid("AP")], "#fdd835", 6, () => {
-      const s = d.sensors;
-      log(`device ${d.device_id} report: ${d.conversations.length} conversations, ♥ ${s.heart_rate.avg} avg, ${s.steps} steps`);
-    })), i * 400));
+  log("all quiet: day closed, reports built", DOT.report);
+  devs.forEach((d, i) => setTimeout(() => send([mid("PG"), DROP, mid("RP")], DOT.report, 6, () => {
+    stats.reports++; flash.RP = performance.now();
+    log(`${PEOPLE[d.device_id].toLowerCase()}: report, ♥ avg ${d.sensors.heart_rate.avg}`, DOT.report);
+  }), i * 450));
 }
-
-let typing = null;
 function showTranscript(d, start, text) {
-  document.getElementById("thead").textContent = `Latest transcript · device ${d.device_id} · ${hhmm(start).slice(0, 5)}`;
-  const el = document.getElementById("transcript"), words = text.split(" ").slice(0, 45);
+  document.getElementById("thead").textContent = `Latest transcript · ${PEOPLE[d.device_id]} · ${hhmm(start).slice(0, 5)}`;
+  const el = document.getElementById("transcript"), words = text.split(" ").slice(0, 40);
   clearInterval(typing); let i = 0; el.textContent = "";
-  typing = setInterval(() => { el.textContent = words.slice(0, ++i).join(" ") + (i >= words.length ? " …" : ""); if (i >= words.length) clearInterval(typing); }, 35);
+  typing = setInterval(() => { el.textContent = words.slice(0, ++i).join(" ") + (i >= words.length ? " …" : "");
+    if (i >= words.length) clearInterval(typing); }, 35);
 }
 
 // ---- processor 3 crashes: its partition waits in Kafka, moves to processor 2, then comes back
 document.getElementById("crash").onclick = () => {
   if (crash) return;
   crash = {phase: "down", waiting: []};
-  log("processor 3 stops: partition 2 waits in Kafka");
+  log("processor 3 stops: partition 2 waits", DOT.corrupt);
   setTimeout(() => {
     crash.phase = "moved";
-    log("rebalance: partition 2 → processor 2, from the offsets saved in Postgres");
-    const waiting = crash.waiting.splice(0);
-    waiting.forEach(([d, colour, radius, onSaved], i) => setTimeout(() =>
-      send([lane(2), mid("PR2"), mid("PG")], colour, radius, onSaved), i * 25));
+    log("rebalance: partition 2 → processor 2", COLOR.kafka);
+    crash.waiting.splice(0).forEach(([colour, radius, onSaved], i) =>
+      setTimeout(() => send([lane(2), mid("PR2"), mid("PG")], colour, radius, onSaved), i * 25));
   }, 2500);
-  setTimeout(() => { crash = null; log("processor 3 is back: partition 2 → processor 3"); }, 7500);
+  setTimeout(() => { crash = null; log("processor 3 is back", COLOR.work); }, 7500);
 };
 
 // ---- drawing
-function box(k) {
-  const [x, y, w, h, title, sub, colour] = B[k];
-  const down = k === "PR3" && crash;
-  const hot = flash[k] && performance.now() - flash[k] < 160;
-  g.save(); g.beginPath(); g.roundRect(x, y, w, h, 10); g.fillStyle = "#fff"; g.fill();
-  g.lineWidth = hot ? 3.5 : 2; g.strokeStyle = down ? "#b0bec5" : colour; g.stroke(); g.clip();
-  g.fillStyle = down ? "#b0bec5" : colour; g.fillRect(x, y, w, 22); g.restore();
-  g.fillStyle = "#fff"; g.font = "700 12px Segoe UI"; g.textAlign = "center"; g.fillText(title, x + w / 2, y + 15);
-  g.fillStyle = "#455a64"; g.font = "11px Segoe UI";
-  g.fillText(down ? (crash.phase === "down" ? "stopped" : "stopped · p2 moved") : sub, x + w / 2, y + 40);
-  if (k[0] === "W") {
-    const d = devs[+k[1] - 1];
-    g.fillStyle = d.talking ? "#e53935" : "#90a4ae";
-    g.fillText(d.talking ? "● talking" : `♥ ${d.hr ?? "–"}`, x + w / 2, y + 56);
-  }
+function rr(x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r); }
+function line(points, colour, dash) {
+  g.save(); g.strokeStyle = colour; g.lineWidth = 2; if (dash) g.setLineDash(dash);
+  g.beginPath(); g.moveTo(...points[0]); points.slice(1).forEach(p => g.lineTo(...p)); g.stroke(); g.restore();
+}
+function text(s, x, y, font, colour, align = "center") { g.font = font; g.fillStyle = colour; g.textAlign = align; g.fillText(s, x, y); }
+
+function drawBox(k, now) {
+  const b = B[k], down = k === "PR3" && crash, hot = now - (flash[k] ?? -1e9) < 200;
+  g.save(); rr(b.x, b.y, b.w, b.h, 14); g.fillStyle = k === "KF" ? "rgba(17, 26, 46, 0.7)" : "#111A2E"; g.fill();  // dots show through Kafka
+  if (hot) { g.shadowColor = b.colour; g.shadowBlur = 22; }
+  g.lineWidth = hot ? 2.5 : 1.5; g.strokeStyle = down ? "#EF4444" : b.colour; g.globalAlpha = hot || down ? 1 : 0.7;
+  if (down) g.setLineDash([6, 5]);
+  g.stroke(); g.restore();
+  const cx = b.x + b.w / 2;
   if (k === "KF") {
-    [0, 1, 2].forEach(p => { const [lx, ly] = lane(p); g.fillStyle = "#fff3e0"; g.fillRect(lx - 44, ly - 11, 88, 22);
-      g.fillStyle = "#ef6c00"; g.fillText(`partition ${p}` + (p === 2 && crash && crash.phase === "down" ? ` · ${crash.waiting.length} waiting` : ""), lx, ly + 4); });
+    text("Kafka · frames", cx, b.y + 26, `600 16px ${FONT}`, "#FDE68A");
+    [0, 1, 2].forEach(p => {
+      const [lx, ly] = lane(p), waiting = p === 2 && crash && crash.phase === "down";
+      g.save(); rr(lx - 53, ly - 16, 106, 32, 9); g.fillStyle = waiting ? "#422006" : "#2A2110"; g.fill(); g.restore();
+      text(waiting ? `${crash.waiting.length} waiting` : `partition ${p}`, lx, ly + 5, `600 13px ${FONT}`, waiting ? "#FDBA74" : "#FCD34D");
+    });
+    return;
   }
+  text(b.title, cx, b.y + 27, `600 16px ${FONT}`, down ? "#FCA5A5" : "#E2E8F0");
+  let sub = b.sub, extra = "", extraColour = "#64748B";
+  if (down) sub = crash.phase === "down" ? "stopped" : "stopped · p2 moved";
+  if (k === "PR2" && crash && crash.phase === "moved") { sub = "took over partition 2"; extraColour = COLOR.kafka; }
+  if (k[0] === "W") { const d = devs[+k[1] - 1]; extra = d.talking ? "● talking" : `♥ ${d.hr ?? "–"} bpm`; extraColour = d.talking ? "#FB7185" : "#94A3B8"; }
+  if (k === "PG") extra = `${(stats.sensor + stats.audio).toLocaleString()} frames`;
+  if (k === "TR") extra = `${stats.transcripts} transcripts`;
+  if (k === "VX") extra = `${stats.chunks} chunks`;
+  if (k === "RP") extra = stats.reports ? `${stats.reports} reports` : "at the end of the day";
+  if (k === "AS") extra = "try it on the Ask page";
+  text(sub, cx, b.y + 48, `13px ${FONT}`, down ? "#FCA5A5" : "#94A3B8");
+  if (extra) text(extra, cx, b.y + 66, `600 12px ${FONT}`, extraColour);
+}
+
+function drawStatic() {
+  const c = "#1E2A45";
+  [1, 2, 3].forEach(i => { line([mid("W" + i), mid("P" + i)], c); line([mid("P" + i), mid("GW")], c);
+    line([[758, ROW[i - 1]], mid("PR" + i)], c); line([mid("PR" + i), mid("PG")], c); });
+  line([mid("GW"), mid("IN")], c); line([mid("IN"), KAFKA_IN], c);
+  line([mid("PG"), mid("RP")], c); line([DROP, [400, BUS], mid("TR")], c);
+  line([mid("TR"), mid("IX")], c); line([mid("IX"), mid("VX")], c); line([mid("VX"), mid("AS")], c);
+  if (crash && crash.phase === "moved") line([lane(2), mid("PR2")], COLOR.kafka, [5, 5]);
+  text("after each conversation:  closed  →  transcribed  →  indexed", 720, BUS - 10, `13px ${FONT}`, "#475569");
+  // the legend, bottom left
+  text("WHAT THE DOTS ARE", 30, 430, `600 13px ${FONT}`, "#64748B", "left");
+  [["sensors, 1 frame a second", DOT.sensor], ["audio, while someone talks", DOT.audio], ["corrupt: fails the CRC", DOT.corrupt],
+   ["resent: already saved", DOT.resent], ["event: closed, transcribed", DOT.event], ["daily report", DOT.report]]
+    .forEach(([label, colour], i) => { const y = 458 + i * 25; g.beginPath(); g.arc(38, y - 4, 5, 0, 7); g.fillStyle = colour; g.fill();
+      text(label, 52, y, `14px ${FONT}`, "#94A3B8", "left"); });
 }
 
 function draw(now) {
-  g.clearRect(0, 0, cv.width, cv.height);
-  g.strokeStyle = "#cfd8dc"; g.lineWidth = 2;
-  for (const [a, b] of EDGES) { const [p, q] = [mid(a), mid(b)]; g.beginPath(); g.moveTo(...p); g.lineTo(...q); g.stroke(); }
-  g.beginPath(); g.moveTo(910, 162); g.lineTo(910, 290); g.lineTo(365, 290); g.lineTo(365, 330); g.stroke();
-  g.beginPath(); g.moveTo(365, 394); g.lineTo(365, 425); g.lineTo(605, 425); g.lineTo(605, 440); g.stroke();
-  Object.keys(B).forEach(box);
-  // particles; arrivals run after the filter so a callback can send the next particle
-  const arrived = [];
+  g.clearRect(0, 0, W, H);
+  drawStatic();
+  const arrived = [];                                     // callbacks run after the filter, so they can send new dots
   parts = parts.filter(p => {
-    let dist = (now - p.start) * VISUAL_SPEED;
+    let dist = (now - p.start) * PX_PER_MS;
     if (dist >= p.len) { if (p.onArrive) arrived.push(p.onArrive); return false; }
     let i = 0; while (dist > p.seg[i]) dist -= p.seg[i++];
-    const [a, b] = [p.points[i], p.points[i + 1]], f = dist / p.seg[i];
-    g.beginPath(); g.arc(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, p.radius, 0, 7);
-    g.fillStyle = p.colour; g.fill(); return true;
+    const [a, b] = [p.points[i], p.points[i + 1]], f = dist / p.seg[i], x = a[0] + (b[0] - a[0]) * f, y = a[1] + (b[1] - a[1]) * f;
+    g.fillStyle = p.colour;
+    g.globalAlpha = 0.22; g.beginPath(); g.arc(x, y, p.radius * 2.6, 0, 7); g.fill();
+    g.globalAlpha = 1; g.beginPath(); g.arc(x, y, p.radius, 0, 7); g.fill();
+    return true;
   });
+  Object.keys(B).forEach(k => drawBox(k, now));       // boxes over the dots, so labels stay readable
   arrived.forEach(f => f());
-  // short labels where frames were dropped
-  pops = pops.filter(p => { const age = now - p.start; if (age > 900) return false;
-    g.globalAlpha = 1 - age / 900; g.fillStyle = p.colour; g.font = "700 12px Segoe UI"; g.textAlign = "center";
-    g.fillText(p.text, p.at[0], p.at[1] - 40 - age / 40); g.globalAlpha = 1; return true; });
+  pops = pops.filter(p => { const age = now - p.start; if (age > 1000) return false;
+    g.globalAlpha = 1 - age / 1000; text(p.text, p.at[0], p.at[1] - 46 - age / 40, `700 14px ${FONT}`, p.colour); g.globalAlpha = 1; return true; });
 }
 
-function panels() {
+function panels(now) {
+  if (now - lastPanel < 120) return;
+  lastPanel = now;
   document.getElementById("clock").textContent = hhmm(Math.min(sim, DAY_MS));
-  document.getElementById("devices").innerHTML = "<h4>Wearers (synthetic)</h4>" + devs.map(d => `<div class="dev">
-    <span><b>Device ${d.device_id}</b> · ${ROLES[d.device_id]}</span><span class="${d.talking ? "talk" : ""}">${d.talking ? "talking" : "quiet"}</span>
-    <span>♥ ${d.hr ?? "–"} bpm · ${d.steps} steps</span><span>${d.temp == null ? "no temp (v1)" : d.temp + " °C"}</span></div>`).join("");
-  const n = [["Sensor frames saved", stats.sensor], ["Audio frames saved", stats.audio], ["Corrupt, dropped at Ingest", stats.corrupt],
-             ["Resent, dropped by Processor", stats.dup], ["Gaps (lost frames)", stats.gaps], ["Conversations closed", stats.closed],
-             ["Transcripts", stats.transcripts], ["Chunks in pgvector", stats.chunks]];
-  document.getElementById("nums").innerHTML = n.map(([k, v]) => `<span>${k}</span><b>${v.toLocaleString()}</b>`).join("");
-  document.getElementById("log").innerHTML = logLines.join("<br>");
+  document.getElementById("fill").style.width = `${Math.min(100, sim / DAY_MS * 100)}%`;
+  document.getElementById("wearers").innerHTML = devs.map(d => `<div class="wearer">
+    <div class="avatar">${d.device_id}</div>
+    <div class="name">${PEOPLE[d.device_id]}</div>
+    <div class="hr">♥ ${d.hr ?? "–"} <small>bpm</small></div>
+    <div class="meta">${d.steps.toLocaleString()} steps · ${d.temp == null ? "no temp (v1)" : d.temp + " °C"}</div>
+    <div class="${d.talking ? "talk" : "quiet"}">${d.talking ? "talking" : "quiet"}</div></div>`).join("");
+  document.getElementById("kpis").innerHTML = [
+    [(stats.sensor + stats.audio).toLocaleString(), "frames saved"], [(stats.corrupt + stats.dup).toLocaleString(), "bad frames dropped"],
+    [stats.transcripts, "conversations transcribed"], [stats.chunks, "chunks indexed"]]
+    .map(([v, k]) => `<div class="kpi"><b>${v}</b><span>${k}</span></div>`).join("");
+  document.getElementById("log").innerHTML = logLines.join("");
 }
 
 function loop(now) {
   const dt = Math.min(now - (last ?? now), 100); last = now;
-  if (playing && sim < DAY_MS + QUIET_MS + 1) { const to = sim + dt * speed; advance(sim, to); sim = to; }
-  draw(now); panels(); requestAnimationFrame(loop);
+  if (playing && sim < DAY_MS + QUIET_MS + 1) { const to = sim + dt * speed; advance(to); sim = to; }
+  draw(now); panels(now); requestAnimationFrame(loop);
 }
 
-document.getElementById("play").onclick = e => { playing = !playing; e.target.textContent = playing ? "Pause" : "Play"; };
-document.getElementById("speed").onchange = e => { speed = +e.target.value; };
-document.getElementById("restart").onclick = () => { reset(); };
-reset(); requestAnimationFrame(loop);
+document.getElementById("play").onclick = e => { playing = !playing; e.target.textContent = playing ? "⏸ Pause" : "▶ Play"; };
+document.querySelectorAll("[data-speed]").forEach(b => b.onclick = () => {
+  speed = +b.dataset.speed; document.querySelectorAll("[data-speed]").forEach(o => o.classList.toggle("on", o === b)); });
+document.getElementById("restart").onclick = () => reset();
+window.addEventListener("resize", fit);
+fit(); reset(); requestAnimationFrame(loop);
 </script></body></html>

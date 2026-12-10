@@ -6,6 +6,7 @@
 
 import streamlit as st
 
+from views import style
 from views.content import column, read_text, show_markdown
 
 WHO = """
@@ -60,7 +61,7 @@ def show():
     The page: who did what, one question step by step, the prompts, the eval runs.
     """
     with column():
-        st.title("AI usage")
+        style.page_title("AI usage", "Which AI did what: building the project, and inside it.")
         st.subheader("Who did what")
         st.markdown(WHO)
 

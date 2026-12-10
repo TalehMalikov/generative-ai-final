@@ -14,7 +14,7 @@ import os
 
 import streamlit as st
 
-from views import ai_usage, ask, docs, home, live, paper
+from views import ai_usage, ask, docs, home, live, paper, style
 
 UI_PASSWORD = os.environ.get("UI_PASSWORD", "")      # set it whenever the site is reachable from outside
 
@@ -41,17 +41,19 @@ def main():
     """
     Main entry point: the password gate, then the pages in a bar at the top.
     """
-    st.set_page_config(page_title="Wearable platform", page_icon="🎧", layout="wide")
+    st.set_page_config(page_title="Wearable platform", page_icon=":material/watch:", layout="wide")
+    style.apply()
     if not check_password():
         return
     # [0] url_path is set because every page function is called show
-    pages = [st.Page(home.show, title="Home", icon="🏠", url_path="home", default=True),
-             st.Page(live.show, title="Live architecture", icon="📡", url_path="live"),
-             st.Page(ask.show, title="Ask", icon="💬", url_path="ask"),
-             st.Page(docs.show, title="Documentation", icon="📚", url_path="docs"),
-             st.Page(ai_usage.show, title="AI usage", icon="🤖", url_path="ai-usage"),
-             st.Page(paper.show, title="Paper", icon="📝", url_path="paper")]
-    st.navigation(pages, position="top").run()
+    pages = {"home": st.Page(home.show, title="Home", icon=":material/home:", url_path="home", default=True),
+             "live": st.Page(live.show, title="Live architecture", icon=":material/sensors:", url_path="live"),
+             "ask": st.Page(ask.show, title="Ask", icon=":material/forum:", url_path="ask"),
+             "docs": st.Page(docs.show, title="Documentation", icon=":material/menu_book:", url_path="docs"),
+             "ai": st.Page(ai_usage.show, title="AI usage", icon=":material/smart_toy:", url_path="ai-usage"),
+             "paper": st.Page(paper.show, title="Paper", icon=":material/description:", url_path="paper")}
+    home.LINKS.update(pages)
+    st.navigation(list(pages.values()), position="top").run()
 
 
 if __name__ == "__main__":

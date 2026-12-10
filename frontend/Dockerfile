@@ -20,6 +20,7 @@ COPY backend/app/rules/prompts.py content/
 # The site itself.
 COPY frontend/app.py frontend/simulation.html frontend/replay.json ./
 COPY frontend/views views
+COPY frontend/.streamlit .streamlit
 
 # Run as an ordinary user, not root.
 RUN useradd --system --uid 10001 app
