@@ -2,358 +2,194 @@
 <!--
   simulation.html
 
-  The live architecture: plays the practice day (replay.json, the real data) through the
-  real services. Sensor and audio frames travel from each wearable to Postgres; corrupt
-  frames die at Ingest, resent ones at the Processor; each closed conversation is
-  transcribed and indexed; at the end of the day the reports are built. Totals and times
-  are the real ones; where in the day a corrupt or resent frame appears is drawn at random.
+  The live view, kept simple: three wearers' data goes wearable -> phone -> backend ->
+  database -> assistant, replaying the practice day (replay.json, the real data). One line
+  says in plain words what is happening. Totals, heart rates, steps and transcripts are the
+  real ones; where in the day each broken frame appears is drawn at random.
 -->
 <html><head><meta charset="utf-8"><style>
-  :root { --bg: #0B1120; --card: #111A2E; --line: #1F2A44; --text: #E2E8F0; --muted: #94A3B8; }
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: Inter, "Segoe UI", system-ui, sans-serif; color: var(--text); background: transparent; }
-  #app { background: var(--bg); border-radius: 18px; padding: 14px 16px 16px; max-width: 1520px; margin: 0 auto; }
-  #top { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
-  #clock { font: 600 28px "Cascadia Mono", Consolas, monospace; letter-spacing: 1px; }
-  #day { color: var(--muted); font-size: 13px; margin-right: auto; }
-  .btn { background: #18223A; color: var(--text); border: 1px solid #2A3858; border-radius: 10px; padding: 7px 14px;
-         font: 500 13px Inter, "Segoe UI", sans-serif; cursor: pointer; }
-  .btn:hover { background: #22305A; }
-  .btn.on { background: #4F46E5; border-color: #6366F1; }
-  .btn.danger { border-color: #7F1D1D; color: #FCA5A5; }
-  .seg { display: flex; }
-  .seg .btn { border-radius: 0; margin-left: -1px; }
-  .seg .btn:first-child { border-radius: 10px 0 0 10px; }
-  .seg .btn:last-child { border-radius: 0 10px 10px 0; }
-  #bar { height: 4px; background: #18223A; border-radius: 2px; margin-bottom: 12px; overflow: hidden; }
-  #fill { height: 100%; width: 0; background: linear-gradient(90deg, #6366F1, #22D3EE); }
-  #main { display: flex; gap: 14px; justify-content: center; }
-  #stage { flex: 1; min-width: 0; max-width: 1180px; }
-  canvas { width: 100%; display: block; }
-  #side { width: 280px; flex: none; display: flex; flex-direction: column; gap: 10px; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; }
-  .card h4 { margin: 0 0 8px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
-  .wearer { display: grid; grid-template-columns: 30px 1fr auto; align-items: center; column-gap: 9px; padding: 5px 0; }
-  .avatar { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 700;
-            font-size: 13px; background: #2E1065; color: #C4B5FD; grid-row: span 2; }
-  .name { font-weight: 600; font-size: 13px; }
-  .meta { color: var(--muted); font-size: 12px; }
-  .hr { font-weight: 700; font-size: 15px; text-align: right; }
-  .hr small { color: var(--muted); font-weight: 400; font-size: 11px; }
-  .talk { font-size: 11px; padding: 1px 8px; border-radius: 99px; background: #4C0519; color: #FDA4AF; justify-self: end; }
-  .quiet { font-size: 11px; color: #475569; justify-self: end; }
-  .kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .kpi { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 8px 11px; }
-  .kpi b { display: block; font-size: 21px; font-weight: 700; }
-  .kpi span { color: var(--muted); font-size: 11px; }
-  #transcript { font-size: 13px; line-height: 1.5; color: #CBD5E1; min-height: 80px; }
-  #log { font: 12px "Cascadia Mono", Consolas, monospace; color: var(--muted); line-height: 1.7; min-height: 84px; }
-  #log div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body { margin: 0; font-family: "Source Sans 3", "Segoe UI", system-ui, sans-serif; color: #0F172A; background: transparent; }
+  #app { max-width: 1100px; margin: 0 auto; }
+  #top { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+  #clock { font-size: 30px; font-weight: 700; margin-right: auto; font-variant-numeric: tabular-nums; }
+  button { font: 600 15px inherit; padding: 8px 18px; border-radius: 10px; border: 1px solid #CBD5E1; background: #fff; cursor: pointer; }
+  button:hover { background: #F1F5F9; }
+  button.primary { background: #4F46E5; border-color: #4F46E5; color: #fff; }
+  svg { width: 100%; display: block; }
+  #say { font-size: 20px; line-height: 1.45; min-height: 62px; padding: 14px 20px; border-radius: 14px; background: #EEF2FF; color: #1E1B4B; }
+  #nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 14px; }
+  .num { border: 1px solid #E2E8F0; border-radius: 14px; padding: 12px 16px; }
+  .num b { display: block; font-size: 28px; font-variant-numeric: tabular-nums; }
+  .num span { color: #64748B; font-size: 15px; }
+  .key { display: flex; gap: 22px; justify-content: center; color: #475569; font-size: 15px; margin: 2px 0 12px; }
+  .key i { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
 </style></head><body>
 <div id="app">
   <div id="top">
-    <span id="clock">07:00:00</span><span id="day">practice day · UTC</span>
-    <button class="btn" id="play">⏸ Pause</button>
-    <div class="seg">
-      <button class="btn" data-speed="60">1 min/s</button>
-      <button class="btn on" data-speed="600">10 min/s</button>
-      <button class="btn" data-speed="1800">30 min/s</button>
-    </div>
-    <button class="btn" id="restart">↺ Restart</button>
-    <button class="btn danger" id="crash">⚡ Crash processor 3</button>
+    <span id="clock">07:00</span>
+    <button id="play" class="primary">Pause</button>
+    <button id="speed">Faster</button>
+    <button id="restart">Start over</button>
   </div>
-  <div id="bar"><div id="fill"></div></div>
-  <div id="main">
-    <div id="stage"><canvas id="c"></canvas></div>
-    <div id="side">
-      <div class="card"><h4>Wearers · synthetic</h4><div id="wearers"></div></div>
-      <div class="kpis" id="kpis"></div>
-      <div class="card"><h4 id="thead">Latest transcript</h4><div id="transcript">Waiting for the first conversation to end…</div></div>
-      <div class="card"><h4>Events</h4><div id="log"></div></div>
-    </div>
-  </div>
+  <svg id="s" viewBox="0 0 1000 340"></svg>
+  <div class="key"><span><i style="background:#3B82F6"></i>heart rate and steps</span><span><i style="background:#F97316"></i>voice</span>
+    <span><i style="background:#EF4444"></i>broken, removed</span><span><i style="background:#10B981"></i>conversation as text</span></div>
+  <div id="say"></div>
+  <div id="nums"></div>
 </div>
 <script>
 const R = /*REPLAY*/null;
-const W = 1180, H = 600, DAY_MS = 16 * 3600 * 1000, QUIET_MS = 20000, END_GAP_MS = 5000;
-const PX_PER_MS = 0.45;                                   // how fast a dot moves on screen
-const PEOPLE = {1: "Nurse", 2: "Bike courier", 3: "Gardener"};
-const PARTITION = {1: 0, 2: 2, 3: 2};                     // key = device_id: devices 2 and 3 share partition 2
-const COLOR = {device: "#A78BFA", net: "#38BDF8", work: "#34D399", kafka: "#FBBF24", store: "#60A5FA", ai: "#F472B6"};
-const DOT = {sensor: "#38BDF8", audio: "#FB923C", corrupt: "#F87171", resent: "#C084FC", event: "#34D399", report: "#FACC15"};
-const ROW = [72, 182, 292], LOW = 488, BUS = 400, FONT = "Inter, Segoe UI, sans-serif";
+const DAY_MS = 16 * 3600 * 1000, END_GAP_MS = 5000;
+const SPEEDS = [600, 1800];                               // simulated ms per real ms: 10 or 30 minutes a second
+const PX_PER_MS = 0.4;                                    // how fast a dot moves on screen
+const PEOPLE = {1: "Nurse", 2: "Courier", 3: "Gardener"};
+const NAMES = {1: "the nurse", 2: "the courier", 3: "the gardener"};
+const COLOR = {data: "#3B82F6", voice: "#F97316", broken: "#EF4444", text: "#10B981"};
+const ROW = [60, 170, 280];
+const NS = "http://www.w3.org/2000/svg";
 
-// ---- the boxes, in canvas units
-const B = {};
-const box = (k, x, y, w, h, title, sub, colour) => { B[k] = {x, y, w, h, title, sub, colour}; };
-[1, 2, 3].forEach(i => {
-  box("W" + i, 20, ROW[i - 1] - 38, 135, 76, "Wearable " + i, PEOPLE[i], COLOR.device);
-  box("P" + i, 185, ROW[i - 1] - 38, 120, 76, "Phone " + i, "one TCP link", COLOR.device);
-  box("PR" + i, 800, ROW[i - 1] - 38, 150, 76, "Processor " + i, ["partition 0", "idle: p1 is empty", "partition 2"][i - 1], COLOR.work);
-});
-box("GW", 340, 144, 120, 76, "Gateway", "nginx · TLS", COLOR.net);
-box("IN", 490, 144, 120, 76, "Ingest", "frames · CRC", COLOR.work);
-box("KF", 640, 30, 130, 300, "Kafka", "", COLOR.kafka);
-box("PG", 1000, 144, 160, 76, "Postgres", "frames · days", COLOR.store);
-box("TR", 340, LOW - 38, 120, 76, "Transcription", "speech → text", COLOR.work);
-box("IX", 490, LOW - 38, 120, 76, "Indexer", "chunks · BGE", COLOR.work);
-box("VX", 640, LOW - 38, 130, 76, "pgvector", "384-d vectors", COLOR.store);
-box("AS", 800, LOW - 38, 150, 76, "Assistant", "RAG · GPT-5.5", COLOR.ai);
-box("RP", 1000, LOW - 38, 160, 76, "Daily report", "Summary · API", COLOR.store);
-const mid = k => [B[k].x + B[k].w / 2, B[k].y + B[k].h / 2];
-const lane = p => [705, ROW[p]];
-const KAFKA_IN = [640, 182], DROP = [1080, BUS];
+// ---- the boxes: centre x, centre y, width, height, icon, label
+const B = {
+  BE: [560, 170, 150, 290, "🖥️", "Backend"], DB: [760, 170, 140, 110, "🗄️", "Database"], AS: [930, 170, 120, 110, "💬", "Assistant"],
+};
+[1, 2, 3].forEach(i => { B["W" + i] = [80, ROW[i - 1], 130, 84, "⌚", PEOPLE[i]]; B["P" + i] = [300, ROW[i - 1], 120, 84, "📱", "Phone"]; });
+const at = k => [B[k][0], B[k][1]];
+const svg = document.getElementById("s");
+const el = (tag, attrs, parent = svg) => { const e = document.createElementNS(NS, tag);
+  Object.entries(attrs).forEach(([a, v]) => e.setAttribute(a, v)); parent.appendChild(e); return e; };
+
+// lines first, then dots, then boxes on top
+[1, 2, 3].forEach(i => { el("line", {x1: 80, y1: ROW[i - 1], x2: 300, y2: ROW[i - 1], stroke: "#E2E8F0", "stroke-width": 3});
+  el("line", {x1: 300, y1: ROW[i - 1], x2: 560, y2: ROW[i - 1], stroke: "#E2E8F0", "stroke-width": 3}); });
+el("line", {x1: 560, y1: 170, x2: 930, y2: 170, stroke: "#E2E8F0", "stroke-width": 3});
+const dotLayer = el("g", {});
+const boxes = {}, status = {};
+for (const [k, [x, y, w, h, icon, label]] of Object.entries(B)) {
+  const g = el("g", {});
+  boxes[k] = el("rect", {x: x - w / 2, y: y - h / 2, width: w, height: h, rx: 16, fill: "#fff", stroke: "#E2E8F0", "stroke-width": 2}, g);
+  el("text", {x, y: y - 8, "text-anchor": "middle", "font-size": 24}, g).textContent = icon;
+  el("text", {x, y: y + 18, "text-anchor": "middle", "font-size": 17, "font-weight": 700, fill: "#0F172A"}, g).textContent = label;
+  status[k] = el("text", {x, y: y + 38, "text-anchor": "middle", "font-size": 14, fill: "#64748B"}, g);
+}
+const popLayer = el("g", {});
 
 // ---- state
-const cv = document.getElementById("c"), g = cv.getContext("2d");
-let sim, last, playing = true, speed = 600, parts, pops, flash, stats, devs, logLines, crash, done, typing, lastPanel = 0;
+let sim, last, playing = true, speed = SPEEDS[0], dots, pops, stats, devs, held, done;
 
-function fit() {
-  const dpr = window.devicePixelRatio || 1, w = cv.clientWidth, scale = w / W;
-  cv.width = w * dpr; cv.height = H * scale * dpr; cv.style.height = H * scale + "px";
-  g.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0);
-}
 function rng(seed) { return () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
   t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
-const hhmm = ms => { const s = Math.floor(ms / 1000) + 7 * 3600;
-  return [s / 3600, s / 60 % 60, s % 60].map(v => String(Math.floor(v)).padStart(2, "0")).join(":"); };
-const gapMs = t => { const [h, m, s] = t.split(":").map(Number); return ((h - 7) * 3600 + m * 60 + s) * 1000; };
+const clock = ms => { const m = Math.floor(Math.min(ms, DAY_MS) / 60000) + 7 * 60;
+  return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`; };
 
 function reset() {
-  sim = 0; parts = []; pops = []; flash = {}; logLines = []; crash = null; done = false;
-  stats = {sensor: 0, audio: 0, corrupt: 0, dup: 0, gaps: 0, closed: 0, transcripts: 0, chunks: 0, reports: 0};
+  sim = 0; dots = []; pops = []; held = 0; done = false;
+  dotLayer.replaceChildren(); popLayer.replaceChildren();
+  stats = {frames: 0, broken: 0, texts: 0};
   devs = R.devices.map((d, i) => {
-    const r = rng(42 + i), spread = n => Array.from({length: n}, () => r() * DAY_MS).sort((a, b) => a - b);
-    return {...d, hr: null, steps: 0, stepBase: 0, bootSteps: 0, temp: null, minuteIdx: 0, talking: false,
-            convDone: 0, gapDone: 0, corruptAt: spread(d.corrupt), dupAt: spread(d.duplicates), cIdx: 0, dIdx: 0};
+    const r = rng(42 + i), times = Array.from({length: d.corrupt + d.duplicates}, () => r() * DAY_MS).sort((a, b) => a - b);
+    return {...d, hr: null, steps: 0, base: 0, boot: 0, minute: 0, talking: false, convDone: 0, brokenAt: times, bIdx: 0};
   });
-  log("phones connect; the day starts", DOT.sensor);
-  document.getElementById("transcript").textContent = "Waiting for the first conversation to end…";
-  document.getElementById("thead").textContent = "Latest transcript";
+  say("7 in the morning. Three people put on their wearables: a nurse, a bike courier and a gardener.", 3500);
 }
-function log(text, colour) {
-  logLines.unshift(`<div><span style="color:${colour}">●</span> ${hhmm(Math.min(sim, DAY_MS)).slice(0, 5)} ${text}</div>`);
-  logLines.length = Math.min(logLines.length, 5);
-}
-function procFor(device) {
-  const p = PARTITION[device];
-  if (p === 2 && crash) return crash.phase === "moved" ? "PR2" : null;   // null: the frame waits in Kafka
-  return ["PR1", "PR2", "PR3"][p];
+// one plain sentence about what is happening; important ones are held for a few seconds
+function say(text, holdMs = 0) {
+  if (performance.now() < held && !holdMs) return;
+  document.getElementById("say").innerHTML = text;
+  if (holdMs) held = performance.now() + holdMs;
 }
 
-// ---- dots travel along a list of points at a steady on-screen speed
-function send(points, colour, radius, onArrive) {
+// ---- dots travel along a list of points
+function send(points, colour, r, onArrive) {
   let len = 0; const seg = [];
   for (let i = 1; i < points.length; i++) { const d = Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]); seg.push(d); len += d; }
-  parts.push({points, seg, len, start: performance.now(), colour, radius, onArrive});
+  dots.push({points, seg, len, start: performance.now(), onArrive, node: el("circle", {r, fill: colour}, dotLayer)});
 }
-function pop(at, text, colour) { pops.push({at, text, colour, start: performance.now()}); }
-function frameRoute(d, upTo) {
-  const k = d.device_id, route = [mid("W" + k), mid("P" + k), mid("GW"), mid("IN")];
-  if (upTo === "IN") return route;
-  route.push(KAFKA_IN, lane(PARTITION[k]));
-  const pr = procFor(k);
-  if (!pr) return route;                                   // stops in Kafka while processor 3 is down
-  route.push(mid(pr));
-  return upTo === "PR" ? route : [...route, mid("PG")];
+function pop(k, text, colour) {
+  const [x, y] = at(k), node = el("text", {x, y: y - B[k][3] / 2 - 10, "text-anchor": "middle", "font-size": 15, "font-weight": 700, fill: colour}, popLayer);
+  node.textContent = text; pops.push({node, y: y - B[k][3] / 2 - 10, start: performance.now()});
 }
+function flash(k, colour) { boxes[k].setAttribute("stroke", colour); boxes[k].dataset.until = performance.now() + 250; }
+const route = (k, to) => [at("W" + k), at("P" + k), [490, ROW[k - 1]], ...(to === "BE" ? [at("BE")] : [at("BE"), at("DB")])];
 
-// ---- the simulated day moves on: start what happened in this stretch of time
+// ---- the simulated day moves on
 function advance(to) {
   for (const d of devs) {
     const k = d.device_id;
-    // one dot per simulated minute of sensor frames, and audio dots while someone talks
-    while (d.minuteIdx < d.minutes.length && d.minutes[d.minuteIdx][0] * 60000 < to) {
-      const [, hr, steps, temp, audio] = d.minutes[d.minuteIdx++];
-      if (steps != null && steps < d.bootSteps) {             // steps count since boot: a reboot starts from 0
-        d.stepBase += d.bootSteps; log(`device ${k} rebooted`, DOT.resent); pop(mid("W" + k), "↻ reboot", DOT.resent);
-      }
-      if (steps != null) d.bootSteps = steps;
-      d.hr = hr ?? d.hr; d.steps = d.stepBase + d.bootSteps; d.temp = temp;
-      queueFrame(d, DOT.sensor, 3, () => { stats.sensor += 60; flash.PG = performance.now(); });
-      const dots = Math.min(4, Math.ceil(audio / 750));
-      for (let i = 0; i < dots; i++) {
-        const share = Math.floor(audio / dots) + (i < audio % dots ? 1 : 0);
-        setTimeout(() => queueFrame(d, DOT.audio, 3.5, () => { stats.audio += share; flash.PG = performance.now(); }), i * 90);
-      }
+    while (d.minute < d.minutes.length && d.minutes[d.minute][0] * 60000 < to) {
+      const [m, hr, steps, , audio] = d.minutes[d.minute++];
+      if (steps != null && steps < d.boot) d.base += d.boot;      // steps count since the device started
+      if (steps != null) d.boot = steps;
+      d.hr = hr ?? d.hr; d.steps = d.base + d.boot;
+      stats.frames += 60 + audio;
+      if (m % 3 === 0) send(route(k), COLOR.data, 5, () => flash("DB", COLOR.data));
+      for (let i = 0; i < Math.min(3, Math.ceil(audio / 1000)); i++)
+        setTimeout(() => send(route(k), COLOR.voice, 6, () => flash("DB", COLOR.voice)), i * 120);
     }
-    // corrupt frames die at Ingest, resent frames at the Processor
-    while (d.cIdx < d.corruptAt.length && d.corruptAt[d.cIdx] < to) {
-      d.cIdx++;
-      send(frameRoute(d, "IN"), DOT.corrupt, 4, () => { stats.corrupt++; pop(mid("IN"), "✗ bad CRC", DOT.corrupt); });
+    while (d.bIdx < d.brokenAt.length && d.brokenAt[d.bIdx] < to) {
+      d.bIdx++;
+      send(route(k, "BE"), COLOR.broken, 6, () => { stats.broken++; pop("BE", "✗ broken, removed", COLOR.broken); });
     }
-    while (d.dIdx < d.dupAt.length && d.dupAt[d.dIdx] < to) {
-      d.dIdx++;
-      const route = frameRoute(d, "PR");
-      send(route, DOT.resent, 4, () => { stats.dup++; pop(route[route.length - 1], "✗ already saved", DOT.resent); });
-    }
-    // lost frames, at the real gap times
-    while (d.gapDone < d.gaps.length && gapMs(d.gaps[d.gapDone]) < to) {
-      d.gapDone++; stats.gaps++;
-      const [a, b] = [mid("P" + k), mid("GW")];
-      pop([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + 30], "gap", "#64748B");
-    }
-    // conversations: 5 s after one ends, it is closed and transcribed
-    d.talking = d.conversations.some(([s, e]) => s <= to && to <= e);
-    while (d.convDone < d.conversations.length && d.conversations[d.convDone][1] + END_GAP_MS < to)
-      closeConversation(d, d.conversations[d.convDone++]);
-  }
-  // the end of the day: every device has gone quiet, so the reports are built
-  if (!done && to >= DAY_MS + QUIET_MS) { done = true; endOfDay(); }
-}
-function queueFrame(d, colour, radius, onSaved) {
-  const route = frameRoute(d, "PG");
-  if (route.length === 6)                                  // ends in a Kafka lane: processor 3 is down
-    send(route, colour, radius, () => { if (crash) crash.waiting.push([colour, radius, onSaved]); else onSaved(); });
-  else send(route, colour, radius, onSaved);
-}
-function closeConversation(d, [start, , text]) {
-  stats.closed++;
-  log(`${PEOPLE[d.device_id].toLowerCase()}: conversation closed`, DOT.event);
-  const pr = procFor(d.device_id) || "PR1";
-  send([mid(pr), mid("PG"), DROP, [400, BUS], mid("TR")], DOT.event, 5, () => {
-    flash.TR = performance.now();
-    setTimeout(() => {
-      stats.transcripts++; showTranscript(d, start, text);
-      send([mid("TR"), mid("IX"), mid("VX")], DOT.event, 5, () => {
-        stats.chunks += Math.max(1, Math.ceil(text.length / 600)); flash.VX = performance.now();
+    const talkingNow = d.conversations.some(([s, e]) => s <= to && to <= e);
+    if (talkingNow && !d.talking) say(`${clock(to)} · <b>${NAMES[k]}</b> is talking. The voice goes to the phone, then on to the backend.`, 1500);
+    d.talking = talkingNow;
+    while (d.convDone < d.conversations.length && d.conversations[d.convDone][1] + END_GAP_MS < to) {
+      const [, , text] = d.conversations[d.convDone++];
+      send([at("BE"), at("DB")], COLOR.text, 9, () => {
+        stats.texts++; flash("DB", COLOR.text);
+        const words = text.split(" ").slice(0, 16).join(" ");
+        say(`The conversation ended, so the backend turned ${NAMES[k]}'s voice into text and saved it: <i>“${words} …”</i>`, 3200);
+        send([at("DB"), at("AS")], COLOR.text, 9, () => flash("AS", COLOR.text));
       });
-    }, 400);
-  });
-}
-function endOfDay() {
-  log("all quiet: day closed, reports built", DOT.report);
-  devs.forEach((d, i) => setTimeout(() => send([mid("PG"), DROP, mid("RP")], DOT.report, 6, () => {
-    stats.reports++; flash.RP = performance.now();
-    log(`${PEOPLE[d.device_id].toLowerCase()}: report, ♥ avg ${d.sensors.heart_rate.avg}`, DOT.report);
-  }), i * 450));
-}
-function showTranscript(d, start, text) {
-  document.getElementById("thead").textContent = `Latest transcript · ${PEOPLE[d.device_id]} · ${hhmm(start).slice(0, 5)}`;
-  const el = document.getElementById("transcript"), words = text.split(" ").slice(0, 40);
-  clearInterval(typing); let i = 0; el.textContent = "";
-  typing = setInterval(() => { el.textContent = words.slice(0, ++i).join(" ") + (i >= words.length ? " …" : "");
-    if (i >= words.length) clearInterval(typing); }, 35);
-}
-
-// ---- processor 3 crashes: its partition waits in Kafka, moves to processor 2, then comes back
-document.getElementById("crash").onclick = () => {
-  if (crash) return;
-  crash = {phase: "down", waiting: []};
-  log("processor 3 stops: partition 2 waits", DOT.corrupt);
-  setTimeout(() => {
-    crash.phase = "moved";
-    log("rebalance: partition 2 → processor 2", COLOR.kafka);
-    crash.waiting.splice(0).forEach(([colour, radius, onSaved], i) =>
-      setTimeout(() => send([lane(2), mid("PR2"), mid("PG")], colour, radius, onSaved), i * 25));
-  }, 2500);
-  setTimeout(() => { crash = null; log("processor 3 is back", COLOR.work); }, 7500);
-};
-
-// ---- drawing
-function rr(x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r); }
-function line(points, colour, dash) {
-  g.save(); g.strokeStyle = colour; g.lineWidth = 2; if (dash) g.setLineDash(dash);
-  g.beginPath(); g.moveTo(...points[0]); points.slice(1).forEach(p => g.lineTo(...p)); g.stroke(); g.restore();
-}
-function text(s, x, y, font, colour, align = "center") { g.font = font; g.fillStyle = colour; g.textAlign = align; g.fillText(s, x, y); }
-
-function drawBox(k, now) {
-  const b = B[k], down = k === "PR3" && crash, hot = now - (flash[k] ?? -1e9) < 200;
-  g.save(); rr(b.x, b.y, b.w, b.h, 14); g.fillStyle = k === "KF" ? "rgba(17, 26, 46, 0.7)" : "#111A2E"; g.fill();  // dots show through Kafka
-  if (hot) { g.shadowColor = b.colour; g.shadowBlur = 22; }
-  g.lineWidth = hot ? 2.5 : 1.5; g.strokeStyle = down ? "#EF4444" : b.colour; g.globalAlpha = hot || down ? 1 : 0.7;
-  if (down) g.setLineDash([6, 5]);
-  g.stroke(); g.restore();
-  const cx = b.x + b.w / 2;
-  if (k === "KF") {
-    text("Kafka · frames", cx, b.y + 26, `600 16px ${FONT}`, "#FDE68A");
-    [0, 1, 2].forEach(p => {
-      const [lx, ly] = lane(p), waiting = p === 2 && crash && crash.phase === "down";
-      g.save(); rr(lx - 53, ly - 16, 106, 32, 9); g.fillStyle = waiting ? "#422006" : "#2A2110"; g.fill(); g.restore();
-      text(waiting ? `${crash.waiting.length} waiting` : `partition ${p}`, lx, ly + 5, `600 13px ${FONT}`, waiting ? "#FDBA74" : "#FCD34D");
-    });
-    return;
+    }
   }
-  text(b.title, cx, b.y + 27, `600 16px ${FONT}`, down ? "#FCA5A5" : "#E2E8F0");
-  let sub = b.sub, extra = "", extraColour = "#64748B";
-  if (down) sub = crash.phase === "down" ? "stopped" : "stopped · p2 moved";
-  if (k === "PR2" && crash && crash.phase === "moved") { sub = "took over partition 2"; extraColour = COLOR.kafka; }
-  if (k[0] === "W") { const d = devs[+k[1] - 1]; extra = d.talking ? "● talking" : `♥ ${d.hr ?? "–"} bpm`; extraColour = d.talking ? "#FB7185" : "#94A3B8"; }
-  if (k === "PG") extra = `${(stats.sensor + stats.audio).toLocaleString()} frames`;
-  if (k === "TR") extra = `${stats.transcripts} transcripts`;
-  if (k === "VX") extra = `${stats.chunks} chunks`;
-  if (k === "RP") extra = stats.reports ? `${stats.reports} reports` : "at the end of the day";
-  if (k === "AS") extra = "try it on the Ask page";
-  text(sub, cx, b.y + 48, `13px ${FONT}`, down ? "#FCA5A5" : "#94A3B8");
-  if (extra) text(extra, cx, b.y + 66, `600 12px ${FONT}`, extraColour);
-}
-
-function drawStatic() {
-  const c = "#1E2A45";
-  [1, 2, 3].forEach(i => { line([mid("W" + i), mid("P" + i)], c); line([mid("P" + i), mid("GW")], c);
-    line([[758, ROW[i - 1]], mid("PR" + i)], c); line([mid("PR" + i), mid("PG")], c); });
-  line([mid("GW"), mid("IN")], c); line([mid("IN"), KAFKA_IN], c);
-  line([mid("PG"), mid("RP")], c); line([DROP, [400, BUS], mid("TR")], c);
-  line([mid("TR"), mid("IX")], c); line([mid("IX"), mid("VX")], c); line([mid("VX"), mid("AS")], c);
-  if (crash && crash.phase === "moved") line([lane(2), mid("PR2")], COLOR.kafka, [5, 5]);
-  text("after each conversation:  closed  →  transcribed  →  indexed", 720, BUS - 10, `13px ${FONT}`, "#475569");
-  // the legend, bottom left
-  text("WHAT THE DOTS ARE", 30, 430, `600 13px ${FONT}`, "#64748B", "left");
-  [["sensors, 1 frame a second", DOT.sensor], ["audio, while someone talks", DOT.audio], ["corrupt: fails the CRC", DOT.corrupt],
-   ["resent: already saved", DOT.resent], ["event: closed, transcribed", DOT.event], ["daily report", DOT.report]]
-    .forEach(([label, colour], i) => { const y = 458 + i * 25; g.beginPath(); g.arc(38, y - 4, 5, 0, 7); g.fillStyle = colour; g.fill();
-      text(label, 52, y, `14px ${FONT}`, "#94A3B8", "left"); });
+  if (!done && to >= DAY_MS) {
+    done = true;
+    say(`11 at night. The day is over: <b>${stats.texts} conversations</b> saved as text. Now you can ask the assistant about any of them.`, 1e9);
+  }
 }
 
 function draw(now) {
-  g.clearRect(0, 0, W, H);
-  drawStatic();
-  const arrived = [];                                     // callbacks run after the filter, so they can send new dots
-  parts = parts.filter(p => {
+  const arrived = [];
+  dots = dots.filter(p => {
     let dist = (now - p.start) * PX_PER_MS;
-    if (dist >= p.len) { if (p.onArrive) arrived.push(p.onArrive); return false; }
+    if (dist >= p.len) { p.node.remove(); if (p.onArrive) arrived.push(p.onArrive); return false; }
     let i = 0; while (dist > p.seg[i]) dist -= p.seg[i++];
-    const [a, b] = [p.points[i], p.points[i + 1]], f = dist / p.seg[i], x = a[0] + (b[0] - a[0]) * f, y = a[1] + (b[1] - a[1]) * f;
-    g.fillStyle = p.colour;
-    g.globalAlpha = 0.22; g.beginPath(); g.arc(x, y, p.radius * 2.6, 0, 7); g.fill();
-    g.globalAlpha = 1; g.beginPath(); g.arc(x, y, p.radius, 0, 7); g.fill();
+    const [a, b] = [p.points[i], p.points[i + 1]], f = dist / p.seg[i];
+    p.node.setAttribute("cx", a[0] + (b[0] - a[0]) * f); p.node.setAttribute("cy", a[1] + (b[1] - a[1]) * f);
     return true;
   });
-  Object.keys(B).forEach(k => drawBox(k, now));       // boxes over the dots, so labels stay readable
   arrived.forEach(f => f());
-  pops = pops.filter(p => { const age = now - p.start; if (age > 1000) return false;
-    g.globalAlpha = 1 - age / 1000; text(p.text, p.at[0], p.at[1] - 46 - age / 40, `700 14px ${FONT}`, p.colour); g.globalAlpha = 1; return true; });
+  pops = pops.filter(p => { const age = now - p.start; if (age > 1100) { p.node.remove(); return false; }
+    p.node.setAttribute("opacity", 1 - age / 1100); p.node.setAttribute("y", p.y - age / 50); return true; });
+  for (const k in boxes) if (boxes[k].dataset.until && now > +boxes[k].dataset.until) { boxes[k].setAttribute("stroke", "#E2E8F0"); delete boxes[k].dataset.until; }
 }
 
-function panels(now) {
-  if (now - lastPanel < 120) return;
-  lastPanel = now;
-  document.getElementById("clock").textContent = hhmm(Math.min(sim, DAY_MS));
-  document.getElementById("fill").style.width = `${Math.min(100, sim / DAY_MS * 100)}%`;
-  document.getElementById("wearers").innerHTML = devs.map(d => `<div class="wearer">
-    <div class="avatar">${d.device_id}</div>
-    <div class="name">${PEOPLE[d.device_id]}</div>
-    <div class="hr">♥ ${d.hr ?? "–"} <small>bpm</small></div>
-    <div class="meta">${d.steps.toLocaleString()} steps · ${d.temp == null ? "no temp (v1)" : d.temp + " °C"}</div>
-    <div class="${d.talking ? "talk" : "quiet"}">${d.talking ? "talking" : "quiet"}</div></div>`).join("");
-  document.getElementById("kpis").innerHTML = [
-    [(stats.sensor + stats.audio).toLocaleString(), "frames saved"], [(stats.corrupt + stats.dup).toLocaleString(), "bad frames dropped"],
-    [stats.transcripts, "conversations transcribed"], [stats.chunks, "chunks indexed"]]
-    .map(([v, k]) => `<div class="kpi"><b>${v}</b><span>${k}</span></div>`).join("");
-  document.getElementById("log").innerHTML = logLines.join("");
+function panels() {
+  document.getElementById("clock").textContent = clock(sim);
+  devs.forEach(d => {
+    const s = status["W" + d.device_id];
+    s.textContent = d.talking ? "● talking" : `♥ ${d.hr ?? "–"} · ${d.steps.toLocaleString()} steps`;
+    s.setAttribute("fill", d.talking ? "#E11D48" : "#64748B");
+  });
+  status.BE.textContent = "checks and repairs";
+  status.DB.textContent = `${stats.texts} conversations`;
+  status.AS.textContent = done ? "ready" : "";
+  if (!devs.some(d => d.talking) && !done) say(`${clock(sim)} · Every second, each wearable sends heart rate and steps to its phone, and the phone sends them on.`);
+  document.getElementById("nums").innerHTML = [[stats.frames.toLocaleString(), "pieces of data received"],
+    [stats.broken.toLocaleString(), "broken pieces removed"], [stats.texts, "conversations turned into text"]]
+    .map(([v, k]) => `<div class="num"><b>${v}</b><span>${k}</span></div>`).join("");
 }
 
 function loop(now) {
   const dt = Math.min(now - (last ?? now), 100); last = now;
-  if (playing && sim < DAY_MS + QUIET_MS + 1) { const to = sim + dt * speed; advance(to); sim = to; }
-  draw(now); panels(now); requestAnimationFrame(loop);
+  if (playing && sim < DAY_MS + 1) { const to = sim + dt * speed; advance(to); sim = to; }
+  draw(now); panels(); requestAnimationFrame(loop);
 }
 
-document.getElementById("play").onclick = e => { playing = !playing; e.target.textContent = playing ? "⏸ Pause" : "▶ Play"; };
-document.querySelectorAll("[data-speed]").forEach(b => b.onclick = () => {
-  speed = +b.dataset.speed; document.querySelectorAll("[data-speed]").forEach(o => o.classList.toggle("on", o === b)); });
+document.getElementById("play").onclick = e => { playing = !playing; e.target.textContent = playing ? "Pause" : "Play"; };
+document.getElementById("speed").onclick = e => { const fast = speed === SPEEDS[0];
+  speed = fast ? SPEEDS[1] : SPEEDS[0]; e.target.textContent = fast ? "Slower" : "Faster"; };
 document.getElementById("restart").onclick = () => reset();
-window.addEventListener("resize", fit);
-fit(); reset(); requestAnimationFrame(loop);
+reset(); requestAnimationFrame(loop);
 </script></body></html>

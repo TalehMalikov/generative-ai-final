@@ -47,7 +47,7 @@ def main():
         return
     # [0] url_path is set because every page function is called show
     pages = {"home": st.Page(home.show, title="Home", icon=":material/home:", url_path="home", default=True),
-             "live": st.Page(live.show, title="Live architecture", icon=":material/sensors:", url_path="live"),
+             "live": st.Page(live.show, title="Live", icon=":material/sensors:", url_path="live"),
              "ask": st.Page(ask.show, title="Ask", icon=":material/forum:", url_path="ask"),
              "docs": st.Page(docs.show, title="Documentation", icon=":material/menu_book:", url_path="docs"),
              "ai": st.Page(ai_usage.show, title="AI usage", icon=":material/smart_toy:", url_path="ai-usage"),

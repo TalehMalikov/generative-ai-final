@@ -26,6 +26,12 @@ h1, h2, h3 { letter-spacing: -0.02em; }
 .card p { margin: 0; color: #475569; line-height: 1.5; }
 .card b.big { display: block; font-size: 2.1rem; font-weight: 800; color: #0F172A; line-height: 1.1; }
 .card span.small { color: #64748B; font-size: 0.9rem; }
+.flow { display: flex; align-items: stretch; gap: 10px; margin: 18px 0; }
+.flow .step { flex: 1; border: 1px solid #E2E8F0; border-radius: 16px; padding: 20px 16px; text-align: center; background: #fff; }
+.flow .step .icon { font-size: 34px; }
+.flow .step h3 { font-size: 1.2rem; margin: 8px 0 4px; padding: 0; }
+.flow .step p { margin: 0; color: #64748B; line-height: 1.4; }
+.flow .arrow { align-self: center; color: #94A3B8; font-size: 26px; }
 .page-title { font-size: 2.4rem; font-weight: 800; margin: 1rem 0 .2rem; padding: 0; line-height: 1.2; }
 .page-sub { color: #64748B; font-size: 1.05rem; margin: 0 0 1rem; }
 </style>"""
@@ -54,6 +60,17 @@ def cards(items, columns=None):
            else f"<h3>{title}</h3><p>{text}</p>")
         + "</div>" for k, title, text in items)
     st.html(f'<div class="cards" style="--n:{columns or len(items)}">{html}</div>')
+
+
+def flow(steps):
+    """
+    Helper method for a row of steps with arrows between them.
+
+    :param steps: List of (icon, title, text) tuples
+    :return: None
+    """
+    parts = [f'<div class="step"><div class="icon">{icon}</div><h3>{title}</h3><p>{text}</p></div>' for icon, title, text in steps]
+    st.html('<div class="flow">' + '<div class="arrow">→</div>'.join(parts) + "</div>")
 
 
 def page_title(title, subtitle=""):

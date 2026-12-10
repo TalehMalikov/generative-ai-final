@@ -1,30 +1,26 @@
 # home.py
 #
-# The home page: one line on what this is, two ways in, three steps, four numbers, the big picture.
+# The home page: what this is in one sentence, the five steps in plain words, two ways in.
 ##
 
 import streamlit as st
 
 from views import style
-from views.content import CONTENT
 
 LINKS = {}                 # app.py fills in the pages the buttons open
 
 HERO = """<div class="hero">
   <div class="eyebrow">MPCS 57200 Generative AI · final project</div>
-  <h1>From a wearable's raw bytes<br>to <span>answers you can check</span></h1>
-  <p>A backend that repairs what wearables send and transcribes each conversation, and an
-  assistant that answers questions about a wearer's day, citing the words it used.</p>
+  <h1>Ask about your day,<br><span>see where the answer came from</span></h1>
+  <p>A wearable hears your conversations. This turns them into text you can ask questions
+  about, and every answer shows the words it came from.</p>
 </div>"""
 
-STEPS = [("1 · Collect", "Wearable → phone", "Voice in 20 ms frames while someone talks, and one sensor reading a second: heart rate, steps, temperature."),
-         ("2 · Process", "Repair and save", "Bad and resent frames are dropped, every frame is saved once, each conversation is transcribed."),
-         ("3 · Understand", "Ask, and check", "Search finds the right excerpts, GPT-5.5 answers citing them, and code checks the answer before you see it.")]
-
-NUMBERS = [("Practice day", "3", "synthetic wearers, 16 hours"),
-           ("Frames", "77,321", "audio frames repaired and saved"),
-           ("Validator", "151/151", "report rows right · 27/27 transcripts"),
-           ("Assistant", "48/48", "evaluation answers right (GPT-5.5)")]
+STEPS = [("⌚", "Wearable", "hears voice, counts heart rate and steps"),
+         ("📱", "Phone", "passes it on"),
+         ("🖥️", "Backend", "fixes what broke on the way, saves it"),
+         ("🗄️", "Database", "keeps each conversation as text"),
+         ("💬", "Assistant", "answers questions, and shows its source")]
 
 
 def show():
@@ -38,13 +34,6 @@ def show():
     if right.button("Ask the assistant", icon=":material/forum:", width="stretch"):
         st.switch_page(LINKS["ask"])
     st.write("")
-    style.cards(STEPS)
-    style.cards(NUMBERS)
-    st.write("")
-    st.subheader("The big picture")
-    st.image(str(CONTENT / "architecture.png"), width="stretch")
-    st.caption("Every box is its own container. The wearers and their conversations are synthetic; "
-               "the system still treats them as private: one wearer's data per question, contact details removed, "
-               "no question text in the logs.")
+    style.flow(STEPS)
 
 ### EOF
