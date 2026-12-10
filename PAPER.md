@@ -113,18 +113,24 @@ prove an answer is grounded, not that it is true.
 - Reading the answers found two bugs the scores missed: redaction removed a date from one
   answer, and the quote check paired the wrong quote marks. Both are fixed and tested.
 
-## 7. Course ideas used
+## 7. What I took from the course
 
-| Lecture | Idea | Where |
-|---|---|---|
-| 1 | trust metrics, not impressions | the evaluation, repeated 3 times |
-| 2, 3 | embeddings, distance | BGE vectors, cosine distance |
-| 4a | build "together" with an agent; Goodhart's law | Claude Code; reading answers, not only scores |
-| 4b | responsible AI; is AI necessary? | section 5 |
-| 5 | prompt rules, delimiters, RAG, vector databases | the prompts, pgvector |
-| 6 | a model is not an application; LangChain; Streamlit | indexer, API, checks, website |
-| 7 | routing to a cheaper model | low-effort router; gpt-5-nano tried |
-| 8 | output you can check; form is guaranteed, content is not | the checks, and the Sandra case |
+Every lecture is in the project, and so are the paths I tried and turned down.
+
+| Lecture | Idea | In the project | Tried, changed or turned down |
+|---|---|---|---|
+| 1 | trust metrics, not impressions | 16 questions × 3 runs × 4 setups | one run looked perfect; reading the answers found 2 bugs |
+| 2 | embeddings, distance; output is a distribution | BGE vectors, cosine distance; every question asked 3 times | one run is noise |
+| 3 | encoder-decoders, like image captioning | Whisper: an audio encoder and a text decoder turn voice into text | Whisper made up "bye" at quiet ends, so the quiet end is trimmed first |
+| 4a | build "together" with an agent (my HW4-1); Goodhart's law | backend first, AI layer with Claude Code, review by Codex | the keyword score marked a half answer right, so I read every answer |
+| 4b | responsible AI; is AI necessary? | section 5; counts come from a table, not a model | redaction first removed dates; fixed |
+| 5 | prompt rules, delimiters, RAG | 7 rules, excerpts in tags, "not found" | the right excerpt ranked 3rd in the first test, so the search returns 6, for room |
+| 5 | fine-tuning | not used | turned down: the facts change every day, and a person's words can be deleted from a table but not from a model's weights |
+| 5 | vector databases (my HW5: Chroma) | pgvector inside the existing Postgres | Chroma turned down: a second store, and wearers kept apart by metadata instead of SQL |
+| 6 | a model is not an application; LangChain; Streamlit | indexer, API, checks, website; LangChain splitter | LangChain model wrappers turned down: each provider's own SDK, both kept |
+| 7 | routing to a cheaper model; decision models (my HW7) | low-effort router; gpt-5-nano tried; my HW7 fact check became the meaning check | nano got 37/48, the router was its weakest step |
+| 7 | Shaaban: "Garbage In, Confident Garbage Out" | one wearer's 6 excerpts only | the Sandra answer: confident, cited, wrong |
+| 8 | output you can check; "Form is guaranteed. Content is not." | string checks, meaning check, one rewrite | meaning check v1 refused right answers; v2 still passed Sandra |
 
 ## 8. How AI was used
 

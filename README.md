@@ -30,6 +30,18 @@ It opens http://localhost:8501 when everything is ready. The first time it strea
 day and checks it (about 5 minutes); after that it keeps what is saved (under a minute).
 `bash scripts/demo.sh fresh` starts again from an empty database. The steps it runs are below.
 
+## Public link
+
+A Cloudflare Tunnel puts the website on the internet, so a visitor needs only a browser. It
+runs as one more container and opens no port on this machine; the site stays up only while this
+machine and Docker run. In the Cloudflare dashboard, create a tunnel and point its public
+hostname at `http://ui:8501`, then set `TUNNEL_TOKEN` and `UI_PASSWORD` in `.env`:
+
+```
+bash scripts/publish.sh        # start the link (refuses without a password)
+bash scripts/publish.sh stop   # take it down
+```
+
 ## Run
 
 ```

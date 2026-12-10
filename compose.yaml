@@ -167,7 +167,7 @@ services:
       indexer:
         condition: service_started
 
-  # The web UI for the assistant, on this machine only: http://localhost:8501
+  # The website: http://localhost:8501 here, and the public link through the tunnel.
   ui:
     build:
       context: .
@@ -181,6 +181,18 @@ services:
       - "127.0.0.1:8501:8501"
     depends_on:
       - assistant
+
+  # The public link: a Cloudflare Tunnel from this machine to the website, so a visitor
+  # needs only a browser. Opens no port here; started only by scripts/publish.sh.
+  tunnel:
+    image: cloudflare/cloudflared:2026.12.0@sha256:cfe98613e211b393c5dd7dfd7adc4d302a16d87d7601b5f193edf343cc1e0254
+    profiles: ["public"]
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: "${TUNNEL_TOKEN:-}"
+    restart: unless-stopped
+    depends_on:
+      - ui
 
   # The summary API, plain HTTP behind the gateway.
   api:
