@@ -17,7 +17,7 @@ this course I added an assistant on top: ask a question about one wearer's day (
 the restaurant?") and get a short answer that cites the transcript excerpts it used. The answer is
 checked before it is shown, by plain code and by a second model call, and a failed answer is
 labeled, not hidden. A website shows the whole thing: the architecture replayed live in the
-browser, the assistant, the documentation, how AI was used, and this paper.
+browser, the assistant, the engineering behind it, how AI was used, and this paper.
 
 The evaluation asked 16 questions with known answers 3 times each, in 4 configurations. GPT-5.5
 answered all 48 right; the smallest model, gpt-5-nano, 37. All configurations kept each wearer's
@@ -79,17 +79,17 @@ code, and the website does not republish them. The system is still built as if t
 |---|---|
 | Indexer | on each `transcript-ready` event, splits the day's transcripts into chunks, embeds them locally, saves them in pgvector, in the same Postgres |
 | Assistant | `POST /v1/ask`: route, search, answer, check, rewrite once, redact; on `localhost:8200` |
-| Website | Streamlit, six pages: home, live architecture, ask, documentation, AI usage, paper |
+| Website | Streamlit, six pages: home, live, ask, engineering, AI usage, paper |
 | Evaluation | `eval/run.py`: 16 questions × 3 runs per configuration, every answer saved to `eval/results-*.md` |
 
-The **live architecture** page answers "how would this work with a real wearable?" without one.
-It replays the practice day through the services in the browser: sensor and audio frames move
-from each wearable through its phone to Postgres, corrupt frames die at Ingest, resent ones at
-the Processor, each closed conversation is transcribed and indexed, and at the end of the day the
-reports are built. The totals, heart rates, step counts, gap times and transcripts are the real
-ones, read from Postgres by `scripts/build-replay.py`; only where in the day each corrupt or
-resent frame appears is drawn at random. A button crashes a Processor, and its partition's frames
-wait in Kafka, then move to another Processor.
+The **live** page answers "how would this work with a real wearable?" without one. It replays
+the practice day in the browser: voice and sensor data move from each wearable through its phone
+to the backend and the database, broken frames are removed, and each finished conversation is
+turned into text and handed to the assistant, with one plain sentence saying what is happening.
+The totals, heart rates, step counts and transcripts are the real ones, read from Postgres by
+`scripts/build-replay.py`; only where in the day each broken frame appears is drawn at random.
+The **engineering** page lists the problems behind that picture (a messy stream, crashes,
+transcription, checkable answers), each with its code and its proof.
 
 ## 4. What the model does behind the search
 

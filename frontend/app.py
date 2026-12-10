@@ -14,7 +14,7 @@ import os
 
 import streamlit as st
 
-from views import ai_usage, ask, docs, home, live, paper, style
+from views import ai_usage, ask, engineering, home, live, paper, style
 
 UI_PASSWORD = os.environ.get("UI_PASSWORD", "")      # set it whenever the site is reachable from outside
 
@@ -49,7 +49,7 @@ def main():
     pages = {"home": st.Page(home.show, title="Home", icon=":material/home:", url_path="home", default=True),
              "live": st.Page(live.show, title="Live", icon=":material/sensors:", url_path="live"),
              "ask": st.Page(ask.show, title="Ask", icon=":material/forum:", url_path="ask"),
-             "docs": st.Page(docs.show, title="Documentation", icon=":material/menu_book:", url_path="docs"),
+             "engineering": st.Page(engineering.show, title="Engineering", icon=":material/construction:", url_path="engineering"),
              "ai": st.Page(ai_usage.show, title="AI usage", icon=":material/smart_toy:", url_path="ai-usage"),
              "paper": st.Page(paper.show, title="Paper", icon=":material/description:", url_path="paper")}
     home.LINKS.update(pages)

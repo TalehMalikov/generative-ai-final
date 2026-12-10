@@ -32,6 +32,12 @@ h1, h2, h3 { letter-spacing: -0.02em; }
 .flow .step h3 { font-size: 1.2rem; margin: 8px 0 4px; padding: 0; }
 .flow .step p { margin: 0; color: #64748B; line-height: 1.4; }
 .flow .arrow { align-self: center; color: #94A3B8; font-size: 26px; }
+.probs { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 4px 0 22px; }
+.prob { border: 1px solid #E2E8F0; border-radius: 14px; padding: 16px 18px; background: #fff; }
+.prob h4 { margin: 0 0 6px; font-size: 1.1rem; padding: 0; }
+.prob p { margin: 0 0 10px; color: #334155; line-height: 1.5; }
+.prob code { font-size: .82rem; color: #475569; background: #F1F5F9; padding: 2px 7px; border-radius: 6px; }
+.prob .proof { margin-top: 8px; color: #15803D; font-size: .93rem; }
 .page-title { font-size: 2.4rem; font-weight: 800; margin: 1rem 0 .2rem; padding: 0; line-height: 1.2; }
 .page-sub { color: #64748B; font-size: 1.05rem; margin: 0 0 1rem; }
 </style>"""
@@ -71,6 +77,18 @@ def flow(steps):
     """
     parts = [f'<div class="step"><div class="icon">{icon}</div><h3>{title}</h3><p>{text}</p></div>' for icon, title, text in steps]
     st.html('<div class="flow">' + '<div class="arrow">→</div>'.join(parts) + "</div>")
+
+
+def problems(items):
+    """
+    Helper method for a grid of problem cards: the problem, what was done, the code, the proof.
+
+    :param items: List of (problem, fix, code path, proof) tuples
+    :return: None
+    """
+    cards = [f'<div class="prob"><h4>{problem}</h4><p>{fix}</p><code>{code}</code><div class="proof">✓ {proof}</div></div>'
+             for problem, fix, code, proof in items]
+    st.html('<div class="probs">' + "".join(cards) + "</div>")
 
 
 def page_title(title, subtitle=""):
