@@ -114,6 +114,6 @@ bash scripts/crash-test.sh processor 2   # kills one Processor mid-stream, then 
 
 ## Branches
 
-- `platform`: this version, the backend with the AI assistant and the website.
-- `kafka` and `main`: the backend alone, as Kafka services.
+- `platform` (the latest; `main` is the same): the backend with the AI assistant and the website.
+- `kafka`: the backend alone, as Kafka services.
 - `backend`: the first version, one Python program.
