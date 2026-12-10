@@ -1,7 +1,7 @@
 # content.py
 #
-# Reads the repository's documents that the image copies into content/ (README, DESIGN,
-# KAFKA, AI, PAPER, diagrams, eval results, prompts) and draws markdown with its images.
+# Reads the repository's documents that the image copies into content/ (README, AI, PAPER,
+# diagrams, eval results, prompts) and draws markdown with its images.
 ##
 
 # =============================================================================
@@ -33,25 +33,34 @@ def read_text(name):
         return f"{name} is not in this build: {e}", None
 
 
-def show_markdown(name, wide_images=False):
+def show_markdown(name):
     """
-    Helper method for drawing a markdown document, with its images drawn by st.image.
+    Helper method for drawing one markdown document from content/.
 
     :param name: Path inside content/
-    :param wide_images: Text at reading width and images across the whole page
     :return: None
     """
     error, text = read_text(name)
     if error:
         st.error(error)
         return
-    # [0] split on image lines: text, alt, path, text, alt, path, ...
+    render_markdown(text)
+
+
+def render_markdown(text):
+    """
+    Helper method for drawing markdown text, with its images drawn by st.image [0].
+
+    :param text: The markdown
+    :return: None
+    """
+    # split on image lines: text, alt, path, text, alt, path, ...
     parts = IMAGE.split(text)
     for i in range(0, len(parts), 3):
         if parts[i].strip():
-            (column() if wide_images else st.container()).markdown(LOCAL_LINK.sub(r"**\1**", parts[i]))
+            st.markdown(LOCAL_LINK.sub(r"**\1**", parts[i]))
         if i + 2 < len(parts):
-            st.image(str(CONTENT / parts[i + 2]), caption=parts[i + 1])
+            st.image(str(CONTENT / parts[i + 2]), width="stretch")
 
 
 def column():

@@ -41,7 +41,7 @@ def show():
     """
     The page: the simulation.
     """
-    style.page_title("Live")
+    style.page_title("Live", note="Static sample data: a recorded day from the data/ folder, played back")
     error, html = load_simulation()
     if error:
         st.error(error)

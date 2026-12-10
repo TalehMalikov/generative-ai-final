@@ -41,16 +41,16 @@ def main():
     """
     Main entry point: the password gate, then the pages in a bar at the top.
     """
-    st.set_page_config(page_title="Wearable platform", page_icon=":material/watch:", layout="wide")
+    st.set_page_config(page_title="Wearable platform", page_icon="⌚", layout="wide")
     style.apply()
     if not check_password():
         return
     # [0] url_path is set because every page function is called show
-    pages = {"home": st.Page(home.show, title="Home", icon=":material/home:", url_path="home", default=True),
-             "live": st.Page(live.show, title="Live", icon=":material/sensors:", url_path="live"),
-             "ask": st.Page(ask.show, title="Ask", icon=":material/forum:", url_path="ask"),
-             "ai": st.Page(ai_usage.show, title="AI usage", icon=":material/smart_toy:", url_path="ai-usage"),
-             "paper": st.Page(paper.show, title="Paper", icon=":material/description:", url_path="paper")}
+    pages = {"home": st.Page(home.show, title="Home", icon="🏠", url_path="home", default=True),
+             "live": st.Page(live.show, title="Live", icon="📡", url_path="live"),
+             "ask": st.Page(ask.show, title="Ask", icon="💬", url_path="ask"),
+             "ai": st.Page(ai_usage.show, title="AI usage", icon="✨", url_path="ai-usage"),
+             "paper": st.Page(paper.show, title="Paper", icon="📄", url_path="paper")}
     home.LINKS.update(pages)
     st.navigation(list(pages.values()), position="top").run()
 
