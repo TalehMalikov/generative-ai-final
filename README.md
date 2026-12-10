@@ -9,7 +9,9 @@ microservices, with several copies of the Processor and Transcription. How they 
 
 On top of it is an AI assistant: ask about a wearer's day and get a short answer that cites the
 transcript excerpts it used, checked before it is shown. How it works and how well it does:
-[AI.md](AI.md).
+[AI.md](AI.md). The course write-up (MPCS 57200 Generative AI): [PAPER.md](PAPER.md).
+
+![Architecture](architecture.png)
 
 ## Requirements
 
@@ -40,16 +42,22 @@ docker compose run --rm validator    # checks every summary and transcript
 When you're done, run `docker compose down -v`. It deletes the database and Kafka's data, so
 the next run starts empty.
 
-## The AI assistant
+## The website and the AI assistant
 
 Once the practice day has been streamed (above), so there are transcripts:
 
 ```
 cp .env.example .env                 # then set OPENAI_API_KEY (and/or ANTHROPIC_API_KEY)
-docker compose up --build -d ui      # the indexer, the assistant and the web UI
+docker compose up --build -d ui      # the indexer, the assistant and the website
 ```
 
-Open http://localhost:8501. To score it: `python eval/run.py openai` (writes `eval/results.md`).
+Open http://localhost:8501. Its pages: the project at a glance, the **live architecture** (the
+practice day replayed through every service in the browser, no wearable needed), **Ask** (the
+assistant), the documentation, how AI was used, and the paper. To score the assistant:
+`python eval/run.py openai` (writes `eval/results.md`).
+
+The live page plays `frontend/replay.json`, the practice day's real numbers. After a new run,
+`python scripts/build-replay.py` reads them from Postgres again.
 
 No `.env` is needed for the backend itself. To change a setting, copy `.env.example` to `.env`. The certificates
 are already in `certs/`.
@@ -90,3 +98,5 @@ bash scripts/crash-test.sh processor 2   # kills one Processor mid-stream, then 
 - `backend`: the submitted code.
 - `kafka`: where the Kafka microservices version was built after the submission
   ([KAFKA.md](KAFKA.md)), then merged into `main`.
+- `platform`: the AI assistant and the website on top of the Kafka version ([AI.md](AI.md),
+  [PAPER.md](PAPER.md)).
