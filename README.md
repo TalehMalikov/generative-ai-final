@@ -20,10 +20,10 @@ it is shown.
 
 ```
 cp .env.example .env       # then set OPENAI_API_KEY
-bash scripts/demo.sh       # the backend, the practice day, the assistant and the website
+bash scripts/demo.sh       # the backend, the sample day, the assistant and the website
 ```
 
-It opens http://localhost:8501 when everything is ready. The first time it streams the practice
+It opens http://localhost:8501 when everything is ready. The first time it streams the sample
 day and checks it (about 5 minutes); after that it keeps what is saved (under a minute).
 `bash scripts/demo.sh fresh` starts again from an empty database. The steps it runs are below.
 
@@ -32,7 +32,8 @@ day and checks it (about 5 minutes); after that it keeps what is saved (under a 
 A Cloudflare quick tunnel puts the website on the internet, so a visitor needs only a browser.
 It runs as one more container, needs no account or domain, and opens no port on this machine.
 The site stays up only while this machine and Docker run, and the address changes each time
-the tunnel starts. Setting `UI_PASSWORD` in `.env` adds a password screen:
+the tunnel starts; http://wearable.tmalikov.com forwards to the current address. Setting
+`UI_PASSWORD` in `.env` adds a password screen:
 
 ```
 bash scripts/publish.sh        # start the link and print its address
@@ -55,7 +56,7 @@ Kafka, Postgres and the transcriber's model.
 Then, in a second terminal:
 
 ```
-docker compose run --rm emulator     # streams the practice day, stops by itself (~90 s)
+docker compose run --rm emulator     # streams the sample day, stops by itself (~90 s)
 docker compose run --rm validator    # checks every summary and transcript
 ```
 
@@ -64,18 +65,18 @@ the next run starts empty.
 
 ## The website and the AI assistant
 
-Once the practice day has been streamed (above), so there are transcripts:
+Once the sample day has been streamed (above), so there are transcripts:
 
 ```
 cp .env.example .env                 # then set OPENAI_API_KEY (and/or ANTHROPIC_API_KEY)
 docker compose up --build -d ui      # the indexer, the assistant and the website
 ```
 
-Open http://localhost:8501. Its pages: the project at a glance, **Live** (the practice day
+Open http://localhost:8501. Its pages: the project at a glance, **Live** (the sample day
 replayed in the browser, no wearable needed), **Ask** (the assistant), how AI was used, and the paper. To score the assistant:
 `python eval/run.py openai` (writes `eval/results.md`).
 
-The live page plays `frontend/replay.json`, the practice day's real numbers. After a new run,
+The live page plays `frontend/replay.json`, the sample day's real numbers. After a new run,
 `python scripts/build-replay.py` reads them from Postgres again.
 
 No `.env` is needed for the backend itself. To change a setting, copy `.env.example` to `.env`. The certificates

@@ -83,7 +83,7 @@ def show():
             back.button(f"← {items[current - 1][1]}", width="stretch", on_click=pick, args=(current - 1,))
         if current < len(items) - 1:
             ahead.button(f"{items[current + 1][1]} →", width="stretch", on_click=pick, args=(current + 1,))
-        st.download_button("Download the whole paper (PAPER.md)", text, file_name="PAPER.md",
+        st.download_button("Download the whole paper", text, file_name="PAPER.md",
                            mime="text/markdown", icon=":material/download:")
 
 ### EOF

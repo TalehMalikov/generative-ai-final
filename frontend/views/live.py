@@ -1,6 +1,6 @@
 # live.py
 #
-# The live architecture page: the practice day replayed through the services in the browser.
+# The live architecture page: the sample day replayed through the services in the browser.
 # simulation.html draws it; replay.json is the day's real data, read from Postgres by
 # scripts/build-replay.py.
 ##
@@ -41,7 +41,7 @@ def show():
     """
     The page: the simulation.
     """
-    style.page_title("Live", note="Static sample data: a recorded day from the data/ folder, played back")
+    style.page_title("Live", note="Sample data: one recorded day from the data folder, played back")
     error, html = load_simulation()
     if error:
         st.error(error)

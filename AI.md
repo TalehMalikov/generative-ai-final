@@ -41,7 +41,7 @@ docker compose up --build -d ui
 Indexing a day again adds nothing, so a repeated event is harmless (the same rule as the other
 consumers that commit after their work).
 
-Checked from an empty database on 2026-12-09: with the AI services running, the practice day
+Checked from an empty database on 2026-12-09: with the AI services running, the sample day
 still passes the validator (151 of 151 rows, 27 of 27 transcripts), and each transcript is
 indexed a few seconds after it is saved (54 chunks).
 
@@ -143,4 +143,4 @@ costs half a second and is the only check that reads content.
   The meaning check narrows this; it does not close it.
 - Each run of a model gives slightly different answers, so the eval repeats each question.
 - `device_id` comes from the request. A real product needs sign-in that ties a user to their
-  devices; for now the UI is local, or behind `UI_PASSWORD` when exposed.
+  devices; today the wearer is picked on the page.

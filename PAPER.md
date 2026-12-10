@@ -31,15 +31,14 @@ The project has two halves:
 The picture reads in two rows. The top row runs all day: the wearable sends its data through the
 phone to the backend, which repairs it and saves it in the database. The bottom row runs when
 someone asks a question: the website passes it to the assistant, which searches the database and
-asks GPT-5.5. Everything inside the dashed box runs on one laptop in Docker; only the question
-and six excerpts go to OpenAI.
+asks GPT-5.5. Everything inside the dashed box runs on one laptop in Docker; only the question,
+the six excerpts and the draft answer go to OpenAI.
 
 ## 2. The data
 
 There is no real wearable. The system plays back a **sample day**: three made-up wearers (a
 nurse, a bike courier and a gardener) over 16 hours, from the emulator of a hiring challenge by
-NodeGlobe. That material was provided for candidate evaluation. I use it only to run my own code,
-and the website shows it only behind a password.
+NodeGlobe. That material was provided for candidate evaluation; I use it only to run my own code.
 
 | What the wearable sends | How often | What it becomes |
 |---|---|---|
@@ -91,7 +90,7 @@ When a transcript is saved, Kafka tells the **indexer**, which prepares it for s
 
 - **Chunks.** LangChain's text splitter cuts the transcript into pieces of about 600 characters,
   split at sentence ends. Each chunk repeats the last 120 characters of the one before, so a
-  sentence cut at an edge is still whole in one of them. A transcript averages 700 characters,
+  sentence cut at an edge is still whole in one of them. A transcript averages about 750 characters,
   so most become one or two chunks (54 for the whole day).
 - **Vectors.** A small embedding model, BGE (`bge-small-en-v1.5`), turns each chunk into 384
   numbers. Texts with a similar meaning get vectors that point in a similar direction, so a
@@ -144,7 +143,7 @@ project stays in one language. It has four pages:
   is transcribed.
 - **Ask** is the assistant. You pick a wearer and type a question or click a sample. Some samples
   are traps on purpose: a person from another wearer's day, an off-topic question, a prompt
-  injection. Under each answer, "How this answer was made" shows every step with its time: the
+  injection. Under each answer, "How this answer was made" shows every step: the
   route, the excerpts found, the checks, and whether the answer was rewritten.
 - **AI usage** shows who did what, every prompt the app sends, and every answer from every
   evaluation run.
@@ -152,8 +151,8 @@ project stays in one language. It has four pages:
 
 Everything runs in Docker Compose, and `bash scripts/demo.sh` starts it with one command. For a
 public link, one more container runs a Cloudflare quick tunnel: it connects out to Cloudflare and
-gives the website a web address without opening any port on the laptop. The site asks for a
-password first, and it is online only while the laptop and Docker are running.
+gives the website a web address without opening any port on the laptop, and
+http://wearable.tmalikov.com forwards to it. It is online only while the laptop and Docker are running.
 
 ## 6. Evaluation
 
@@ -204,7 +203,7 @@ What it shows:
 | Risk | What we do |
 |---|---|
 | One wearer reading another's conversations | the wearer filter is in the database query, so no question can get around it; tested in every evaluation run |
-| Data leaving the laptop | embeddings run locally; only the question and 6 excerpts go to OpenAI, with `store=False`; by OpenAI's terms, API data is not used for training |
+| Data leaving the laptop | embeddings run locally; only the question, the 6 excerpts and the draft answer go to OpenAI, with `store=False`; by OpenAI's terms, API data is not used for training |
 | Private details in answers | phone numbers and emails are removed before anything is shown |
 | Logs | the assistant logs the route, model, checks and timing, never the question's text |
 | Made-up answers | every sentence must cite an excerpt, quotes are checked word for word, and "not found" is always allowed |
@@ -264,11 +263,10 @@ A much simpler version of this backend, one program with no AI (the `backend` br
 submission to a hiring challenge, and it helped me get hired. Thank you, Professor: because of this
 course I now know how to use AI properly.
 
-*[My own reflection.]*
-
 ## References
 
 - MPCS 57200 lectures 1 to 8, University of Chicago, autumn 2026.
+- Y. Shaaban, *Meta Agents*, guest lecture in MPCS 57200, 2026.
 - Lewis et al., *Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks*, 2020.
 - Radford et al., *Robust Speech Recognition via Large-Scale Weak Supervision* (Whisper), 2022.
 - Xiao et al., *C-Pack* (the BGE models), 2023.

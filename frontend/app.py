@@ -1,7 +1,7 @@
 # app.py
 #
-# The website: the project at a glance, the live architecture, the assistant, the
-# documentation, how AI was used, and the paper. Each page is in views/.
+# The website: the project at a glance, the live replay, the assistant, how AI was used,
+# and the paper. Each page is in views/.
 ##
 
 # =============================================================================
