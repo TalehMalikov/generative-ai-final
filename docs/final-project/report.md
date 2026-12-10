@@ -4,7 +4,7 @@
 
 Taleh Malikov · MPCS 57200 Generative AI · University of Chicago · December 9, 2026
 
-- **Live website:** https://wearable.tmalikov.com (pages: Live, Ask, AI usage, Paper)
+- **Live website:** http://wearable.tmalikov.com (pages: Live, Ask, AI usage, Paper)
 - **Code:** https://github.com/TalehMalikov/wearable-platform, branch `platform`
 - **Run it yourself:** `bash scripts/demo.sh` (needs Docker), then http://localhost:8501
 
@@ -343,7 +343,7 @@ got a part-time job (full-time when I graduate).
 
 ## Links
 
-- **Website:** https://wearable.tmalikov.com — Live, Ask, AI usage and Paper.
+- **Website:** http://wearable.tmalikov.com — Live, Ask, AI usage and Paper.
 - **Code:** https://github.com/TalehMalikov/wearable-platform, branch `platform`:
     - `README.md`: how to run it, in one command;
     - `PAPER.md`: the technical write-up (also on the website);
