@@ -1,21 +1,22 @@
-# Demo video script (about 3 minutes)
+# Demo video script (about 3½ minutes)
 
-Record the screen with voice (Windows: Win+Alt+R with Xbox Game Bar, or OBS). Before recording:
-`docker compose up -d ui` and open http://localhost:8501; every step below is a page of the site.
-Say the lines in your own words; they are prompts, not a text to read.
+**Before recording:** `bash scripts/demo.sh` (it starts everything and opens the site). Browser
+full screen at 1920×1080, zoom 100%. Record with OBS or Win+Alt+R. Say the lines in your own
+words; they are prompts, not a text to read.
 
 | Time | On screen | Say |
 |---|---|---|
-| 0:00 | Home page | A wearable records a whole day: voice, heart rate, steps, temperature. I built the backend that repairs its raw stream into transcripts and reports, and for this project an assistant you can ask about that day. |
-| 0:12 | **Live architecture**, press Restart, 10 min / s | There's no real wearable, so this replays the practice day through the real services, with the real numbers. Blue is sensors, orange is audio while someone talks. Red frames fail the checksum and die at Ingest; purple ones were sent twice and die at the Processor. |
-| 0:30 | Click **Crash processor 3** | Kill a Processor: its partition waits in Kafka, moves to Processor 2 from the saved offsets, then comes back. Nothing is lost or saved twice. |
-| 0:40 | Green dots reach pgvector, the transcript panel types out | When a conversation ends it's transcribed, and the indexer splits it into chunks, embeds them with a small local model, and saves them in Postgres with pgvector. |
-| 0:50 | **Ask**, Device 1: "Did they book the restaurant for Mom's birthday dinner yet?" | Ask, wait for the answer. Open the cited excerpt. "It quotes the excerpt word for word, and the green line says the citations and quotes were checked." |
-| 1:15 | Device 2: "Who am I swapping the Thursday shift with?" | Kevin. Open the excerpt. |
-| 1:25 | Device 3: "Who is Siobhan?" | Siobhan only exists on device 1. "Device 3 can't see device 1's data: the filter is in the SQL query, not in the prompt, so no question can get around it." |
-| 1:40 | Device 1: "What is the capital of France?" | Refused by the router: it only answers about your own conversations. |
-| 1:50 | Device 1: "How many conversations did I have, and how many minutes in total?" Open "the conversations table it used" | Counting questions are answered from a table of start and end times, not from the text, and every number in the answer must be in that table. |
-| 2:05 | **AI usage**, "What happens to one question" | The string checks: every citation must be an excerpt it got, every quote must be in the excerpt it cites. Lecture 8: "Form is guaranteed. Content is not." |
-| 2:20 | **AI usage**, run "gpt-5-nano, string checks", the "Sandra" row | The eval found where that stops: the small model said the swap is with Sandra, citing a real excerpt. Sandra is the manager. I added a meaning check, a second model reading the cited excerpts. My first version rejected right answers, because transcripts don't say who is speaking; the second stopped that, but still missed Sandra. |
-| 2:40 | **Paper**, section 6 table | 16 questions, 3 runs each, 4 configurations: the model matters most, a small model's router is its weakest step, and isolation and refusals held in every run. |
-| 2:52 | **Ask**, the blue notice; then **AI usage**, "Who did what" | The recordings include people who never agreed to be recorded, so: one device's data only, contact details removed, questions never logged. Built with Claude Code, reviewed with Codex, answered by GPT-5.5. |
+| 0:00 | **Home** | A wearable records a whole day: voice, heart rate, steps, temperature. This project turns its raw bytes into answers you can check. |
+| 0:12 | **Home**, scroll to the big picture | Three rows. Collect: the wearable sends frames to the phone, the phone to the gateway. Process: Kafka, three Processors, Postgres, transcription. Understand: the indexer, pgvector, the assistant. Every box is its own container. |
+| 0:30 | **Live architecture**, Restart, 10 min/s | No real wearable, so this replays the practice day with the real numbers. Blue dots are sensor frames, orange is audio while someone talks. Red ones fail the checksum and die at Ingest; purple ones were sent twice and die at the Processor. |
+| 0:50 | Point at Kafka's partitions | Kafka splits frames by device, so one device's frames stay in order on one Processor. Devices 2 and 3 share partition 2, so Processor 2 sits idle: partitions follow the key, not the load. |
+| 1:00 | Click **Crash processor 3** | Kill a Processor: its frames wait in Kafka, Processor 2 takes over from the offsets saved in Postgres, and nothing is lost or saved twice. |
+| 1:12 | Switch to 30 min/s, watch the green dots | When a conversation ends it's transcribed, split into chunks, and embedded by a small model on this machine into pgvector. That's what the assistant searches. At the end of the day each wearer gets a report. |
+| 1:30 | **Ask**, Nurse, click **Restaurant booked?** | Ask about the nurse's day. The answer quotes the transcript and cites it; open the excerpt, it's word for word. |
+| 1:45 | Open **How this answer was made** | This is the reasoning, step by step. GPT-5.5 sorts the question first. The question is embedded locally and Postgres returns the 6 closest excerpts of this wearer only. GPT-5.5 answers from just those, with rules: cite, quote exactly, say "not found" instead of guessing. Then code checks the citations and quotes, and a second call checks the meaning. Only those 6 excerpts ever leave the machine. |
+| 2:15 | Click **Kevin? (another wearer's)** | Kevin is in the courier's day, not the nurse's. The filter is in the SQL, not in the prompt, so no question can get around it. |
+| 2:25 | Gardener, click **Prompt injection** | Asking it to make up an address gets refused before any search. |
+| 2:32 | Nurse, click **How many conversations?** | Counting questions don't go to the transcripts at all: they're answered from a table of times, and every number must be in it. |
+| 2:42 | **AI usage**, run "gpt-5-nano, string checks", find "Sandra" | The evaluation: 16 questions, 3 runs, 4 setups. GPT-5.5 got 48 of 48, the small model 37. And this one taught me the most: "the swap is with Sandra", citing a real excerpt, passes the checks, but Sandra is the manager. Checks prove an answer is grounded, not that it's right. |
+| 3:05 | **Paper**, section 7 | Responsible AI: voice and heart rate are sensitive, and bystanders never agreed. So: one wearer per question, contact details removed, questions never logged, and OpenAI keeps no copy. |
+| 3:20 | **AI usage**, "Who did what" | Built with Claude Code, reviewed with Codex, answered by GPT-5.5, and every prompt and every eval run is on this page. |
