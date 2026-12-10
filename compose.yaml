@@ -182,14 +182,13 @@ services:
     depends_on:
       - assistant
 
-  # The public link: a Cloudflare Tunnel from this machine to the website, so a visitor
-  # needs only a browser. Opens no port here; started only by scripts/publish.sh.
+  # The public link: a Cloudflare quick tunnel from this machine to the website, so a visitor
+  # needs only a browser. No account or domain; opens no port here; the address changes
+  # each time it starts. Started only by scripts/publish.sh.
   tunnel:
     image: cloudflare/cloudflared:2026.12.0@sha256:cfe98613e211b393c5dd7dfd7adc4d302a16d87d7601b5f193edf343cc1e0254
     profiles: ["public"]
-    command: ["tunnel", "--no-autoupdate", "run"]
-    environment:
-      TUNNEL_TOKEN: "${TUNNEL_TOKEN:-}"
+    command: ["tunnel", "--no-autoupdate", "--url", "http://ui:8501"]
     restart: unless-stopped
     depends_on:
       - ui

@@ -32,13 +32,13 @@ day and checks it (about 5 minutes); after that it keeps what is saved (under a 
 
 ## Public link
 
-A Cloudflare Tunnel puts the website on the internet, so a visitor needs only a browser. It
-runs as one more container and opens no port on this machine; the site stays up only while this
-machine and Docker run. In the Cloudflare dashboard, create a tunnel and point its public
-hostname at `http://ui:8501`, then set `TUNNEL_TOKEN` and `UI_PASSWORD` in `.env`:
+A Cloudflare quick tunnel puts the website on the internet, so a visitor needs only a browser.
+It runs as one more container, needs no account or domain, and opens no port on this machine.
+The site stays up only while this machine and Docker run, and the address changes each time
+the tunnel starts. Set `UI_PASSWORD` in `.env` first:
 
 ```
-bash scripts/publish.sh        # start the link (refuses without a password)
+bash scripts/publish.sh        # start the link and print its address (refuses without a password)
 bash scripts/publish.sh stop   # take it down
 ```
 
