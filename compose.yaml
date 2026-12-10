@@ -170,7 +170,8 @@ services:
   # The web UI for the assistant, on this machine only: http://localhost:8501
   ui:
     build:
-      context: ./frontend
+      context: .
+      dockerfile: frontend/Dockerfile
     image: wearable-ui
     restart: on-failure
     environment:

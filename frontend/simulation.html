@@ -1,0 +1,307 @@
+<!doctype html>
+<!--
+  simulation.html
+
+  The live architecture: plays the practice day (replay.json, the real data) through the
+  real services. Sensor and audio frames travel from each wearable to Postgres; corrupt
+  frames die at Ingest, resent ones at the Processor; each closed conversation is
+  transcribed and indexed; at the end of the day the reports are built. Totals and times
+  are the real ones; where in the day a corrupt or resent frame appears is drawn at random.
+-->
+<html><head><meta charset="utf-8"><style>
+  body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: #f7f9fc; color: #263238; }
+  #bar { display: flex; gap: 10px; align-items: center; padding: 6px 4px 10px; flex-wrap: wrap; }
+  #clock { font: 700 22px "Segoe UI", sans-serif; min-width: 92px; }
+  button, select { font: 14px "Segoe UI", sans-serif; padding: 5px 12px; border-radius: 8px; border: 1px solid #b0bec5; background: #fff; cursor: pointer; }
+  button:hover { background: #eceff1; }
+  .legend { font-size: 13px; color: #546e7a; margin-left: auto; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin: 0 4px 0 10px; vertical-align: -1px; }
+  #main { display: flex; gap: 12px; }
+  #stage { flex: 1; min-width: 0; }
+  canvas { width: 100%; background: #fff; border-radius: 14px; box-shadow: 0 2px 6px rgba(0,0,0,.08); display: block; }
+  #side { width: 300px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+  .card { background: #fff; border-radius: 12px; padding: 8px 12px; box-shadow: 0 2px 6px rgba(0,0,0,.08); }
+  .card h4 { margin: 0 0 4px; font-size: 13px; color: #455a64; }
+  .dev { display: grid; grid-template-columns: 1fr auto; row-gap: 1px; }
+  .talk { color: #e53935; font-weight: 700; }
+  .nums { display: grid; grid-template-columns: 1fr auto; row-gap: 1px; }
+  .nums b { text-align: right; }
+  #transcript { min-height: 74px; color: #37474f; line-height: 1.35; }
+  #log { font: 12px Consolas, monospace; color: #455a64; line-height: 1.45; min-height: 104px; }
+  #frame { display: flex; margin-top: 10px; font-size: 12px; border-radius: 10px; overflow: hidden; box-shadow: 0 2px 6px rgba(0,0,0,.08); }
+  #frame div { padding: 5px 6px; text-align: center; background: #fff; border-right: 1px solid #eceff1; }
+  #frame div b { display: block; font: 700 12px Consolas, monospace; color: #1565c0; }
+</style></head><body>
+<div id="bar">
+  <span id="clock">07:00:00</span>
+  <button id="play">Pause</button>
+  <select id="speed">
+    <option value="120">2 min / s</option>
+    <option value="600" selected>10 min / s</option>
+    <option value="1800">30 min / s</option>
+  </select>
+  <button id="restart">Restart</button>
+  <button id="crash">Crash processor 3</button>
+  <span class="legend"><span class="dot" style="background:#1e88e5"></span>sensors
+    <span class="dot" style="background:#fb8c00"></span>audio
+    <span class="dot" style="background:#e53935"></span>corrupt
+    <span class="dot" style="background:#8e24aa"></span>resent
+    <span class="dot" style="background:#43a047"></span>event</span>
+</div>
+<div id="main">
+  <div id="stage"><canvas id="c" width="1000" height="530"></canvas>
+    <div id="frame">
+      <div><b>5A A5</b>magic</div><div><b>02</b>version</div><div><b>01|02</b>type</div><div><b>01 00</b>device</div>
+      <div><b>03</b>boot</div><div><b>00</b>flags</div><div><b>2C 01</b>seq</div><div><b>8 bytes</b>timestamp ms</div>
+      <div><b>80 02</b>length</div><div style="flex:1"><b>640 B audio · 9–11 B sensors</b>payload</div><div><b>4 bytes</b>CRC-32</div>
+    </div>
+  </div>
+  <div id="side">
+    <div class="card" id="devices"></div>
+    <div class="card"><h4>Pipeline</h4><div class="nums" id="nums"></div></div>
+    <div class="card"><h4 id="thead">Latest transcript</h4><div id="transcript">Waiting for the first conversation to end…</div></div>
+    <div class="card"><h4>Events</h4><div id="log"></div></div>
+  </div>
+</div>
+<script>
+const R = /*REPLAY*/null;
+const DAY_MS = 16 * 3600 * 1000, QUIET_MS = 20000, END_GAP_MS = 5000;
+const ROLES = {1: "clinic", 2: "deliveries", 3: "allotment"};
+const PARTITION = {1: 0, 2: 2, 3: 2};            // key = device_id; devices 2 and 3 share partition 2
+const VISUAL_SPEED = 0.42;                        // canvas units per real millisecond
+
+// ---- boxes: [x, y, w, h, title, subtitle, colour] in canvas units
+const C = {purple: "#8e24aa", blue: "#1e88e5", green: "#43a047", orange: "#fb8c00", red: "#e53935", grey: "#90a4ae"};
+const B = {
+  W1: [20, 30, 110, 64, "Wearable 1", ROLES[1], C.purple], W2: [20, 130, 110, 64, "Wearable 2", ROLES[2], C.purple],
+  W3: [20, 230, 110, 64, "Wearable 3", ROLES[3], C.purple],
+  P1: [165, 30, 110, 64, "Phone 1", "TCP", C.purple], P2: [165, 130, 110, 64, "Phone 2", "TCP", C.purple],
+  P3: [165, 230, 110, 64, "Phone 3", "TCP", C.purple],
+  GW: [310, 130, 110, 64, "Gateway", "nginx · TLS", C.blue], IN: [430, 130, 110, 64, "Ingest", "frames · CRC", C.green],
+  KF: [550, 95, 110, 134, "Kafka", "frames", C.orange],
+  PR1: [700, 30, 110, 64, "Processor 1", "partition 0", C.green], PR2: [700, 130, 110, 64, "Processor 2", "idle: p1 empty", C.green],
+  PR3: [700, 230, 110, 64, "Processor 3", "partition 2", C.green],
+  PG: [850, 130, 120, 64, "Postgres", "frames · days", C.blue],
+  CL: [310, 330, 110, 64, "Kafka", "closed events", C.orange], TR: [430, 330, 110, 64, "Transcription", "×2", C.green],
+  RD: [550, 330, 110, 64, "Kafka", "transcript-ready", C.orange], IX: [700, 330, 110, 64, "Indexer", "chunks · BGE", C.green],
+  VX: [850, 330, 120, 64, "pgvector", "chunks", C.blue],
+  TB: [430, 440, 110, 64, "Transcriber", "speech → text", C.grey], SM: [550, 440, 110, 64, "Summary", "day reports", C.green],
+  AP: [700, 440, 110, 64, "API", "/v1/summary", C.blue], AS: [850, 440, 120, 64, "Assistant", "RAG · GPT-5.5", C.red],
+};
+const mid = k => [B[k][0] + B[k][2] / 2, B[k][1] + B[k][3] / 2];
+const lane = p => [605, 135 + p * 37];
+const EDGES = [["W1","P1"],["W2","P2"],["W3","P3"],["P1","GW"],["P2","GW"],["P3","GW"],["GW","IN"],["IN","KF"],
+  ["KF","PR1"],["KF","PR2"],["KF","PR3"],["PR1","PG"],["PR2","PG"],["PR3","PG"],["CL","TR"],["TR","TB"],["TR","RD"],
+  ["RD","IX"],["IX","VX"],["RD","SM"],["SM","AP"],["VX","AS"]];
+
+// ---- state
+const cv = document.getElementById("c"), g = cv.getContext("2d");
+let sim, last, playing = true, speed = 600, parts, pops, flash, stats, devs, logLines, crash, nextMinute, done;
+
+function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+  t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const hhmm = ms => { const s = Math.floor(ms / 1000) + 7 * 3600;
+  return [s / 3600, s / 60 % 60, s % 60].map(v => String(Math.floor(v)).padStart(2, "0")).join(":"); };
+const gapMs = t => { const [h, m, s] = t.split(":").map(Number); return ((h - 7) * 3600 + m * 60 + s) * 1000; };
+
+function reset() {
+  sim = 0; parts = []; pops = []; flash = {}; logLines = []; crash = null; nextMinute = 0; done = false;
+  stats = {sensor: 0, audio: 0, corrupt: 0, dup: 0, gaps: 0, closed: 0, transcripts: 0, chunks: 0};
+  devs = R.devices.map((d, i) => {
+    const r = rng(42 + i), spread = n => Array.from({length: n}, () => r() * DAY_MS).sort((a, b) => a - b);
+    return {...d, hr: null, steps: 0, stepBase: 0, bootSteps: 0, temp: null, minuteIdx: 0, talking: false, convDone: 0, gapDone: 0,
+            corruptAt: spread(d.corrupt), dupAt: spread(d.duplicates), cIdx: 0, dIdx: 0};
+  });
+  log("Phones connect; the day starts.");
+}
+
+function log(text) { logLines.unshift(`${hhmm(sim)}  ${text}`); logLines.length = Math.min(logLines.length, 7); }
+
+function procFor(device) {
+  const p = PARTITION[device];
+  if (p === 2 && crash) return crash.phase === "moved" ? "PR2" : null;   // null: waits in Kafka
+  return ["PR1", "PR2", "PR3"][p];
+}
+
+// ---- particles travel along a list of points at a steady on-screen speed
+function send(points, colour, radius, onArrive) {
+  let len = 0; const seg = [];
+  for (let i = 1; i < points.length; i++) { const d = Math.hypot(points[i][0] - points[i-1][0], points[i][1] - points[i-1][1]); seg.push(d); len += d; }
+  parts.push({points, seg, len, start: performance.now(), colour, radius, onArrive});
+}
+function frameRoute(d, upTo) {
+  const k = d.device_id, route = [mid("W" + k), mid("P" + k), mid("GW"), mid("IN")];
+  if (upTo === "IN") return route;
+  route.push(lane(PARTITION[k]));
+  const pr = procFor(k);
+  if (!pr) return route;                          // stops in Kafka while processor 3 is down
+  route.push(mid(pr));
+  return upTo === "PR" ? route : [...route, mid("PG")];
+}
+function pop(at, text, colour) { pops.push({at, text, colour, start: performance.now()}); }
+
+// ---- the simulated day moves on: spawn what happened in this stretch of time
+function advance(from, to) {
+  for (const d of devs) {
+    const k = d.device_id;
+    // one dot per simulated minute of sensor frames, and audio while someone talks
+    while (d.minuteIdx < d.minutes.length && d.minutes[d.minuteIdx][0] * 60000 < to) {
+      const [, hr, steps, temp, audio] = d.minutes[d.minuteIdx++];
+      if (steps != null && steps < d.bootSteps) { d.stepBase += d.bootSteps; log(`device ${k} rebooted: steps start again from 0`); }
+      if (steps != null) d.bootSteps = steps;
+      d.hr = hr ?? d.hr; d.steps = d.stepBase + d.bootSteps; d.temp = temp;
+      queueFrames(d, "#1e88e5", 3, () => { stats.sensor += 60; flash.PG = performance.now(); });
+      const dots = Math.min(4, Math.ceil(audio / 750));
+      for (let i = 0; i < dots; i++) {
+        const share = Math.floor(audio / dots) + (i < audio % dots ? 1 : 0);
+        setTimeout(() => queueFrames(d, "#fb8c00", 3.5, () => { stats.audio += share; }), i * 90);
+      }
+    }
+    // corrupt frames die at Ingest, resent frames at the Processor
+    while (d.cIdx < d.corruptAt.length && d.corruptAt[d.cIdx] < to) {
+      d.cIdx++;
+      send(frameRoute(d, "IN"), "#e53935", 4, () => { stats.corrupt++; pop(mid("IN"), "✗ CRC", "#e53935"); });
+    }
+    while (d.dIdx < d.dupAt.length && d.dupAt[d.dIdx] < to) {
+      d.dIdx++;
+      const route = frameRoute(d, "PR");
+      send(route, "#8e24aa", 4, () => { stats.dup++; pop(route[route.length - 1], "✗ already saved", "#8e24aa"); });
+    }
+    // lost frames: the real gap times
+    while (d.gapDone < d.gaps.length && gapMs(d.gaps[d.gapDone]) < to) {
+      d.gapDone++; stats.gaps++;
+      const [a, b] = [mid("P" + k), mid("GW")];
+      pop([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - 8], "gap", "#546e7a");
+    }
+    // conversations: talking while inside one; 5 s after it ends, it is closed and transcribed
+    d.talking = d.conversations.some(([s, e]) => s <= to && to <= e);
+    while (d.convDone < d.conversations.length && d.conversations[d.convDone][1] + END_GAP_MS < to) {
+      const conv = d.conversations[d.convDone++];
+      closeConversation(d, conv);
+    }
+  }
+  // the end of the day: every day goes quiet, the reports are built
+  if (!done && to >= DAY_MS + QUIET_MS) { done = true; endOfDay(); }
+}
+
+function queueFrames(d, colour, radius, onSaved) {
+  const route = frameRoute(d, "PG");
+  if (route.length === 5) {                       // waiting in Kafka for processor 3's partition
+    send(route, colour, radius, () => { crash && crash.waiting.push([d, colour, radius, onSaved]); });
+  } else send(route, colour, radius, onSaved);
+}
+
+function closeConversation(d, [start, end, text]) {
+  stats.closed++;
+  const pr = procFor(d.device_id) || "PR1";
+  log(`device ${d.device_id}: conversation ${hhmm(start).slice(0, 5)} closed → transcription`);
+  send([mid(pr), mid("PG"), [910, 290], [365, 290], mid("CL"), mid("TR"), mid("TB")], "#43a047", 5, () => {
+    setTimeout(() => send([mid("TB"), mid("TR"), mid("RD")], "#43a047", 5, () => {
+      stats.transcripts++; showTranscript(d, start, text);
+      send([mid("RD"), mid("IX"), mid("VX")], "#43a047", 5, () => { stats.chunks += Math.max(1, Math.ceil(text.length / 600)); });
+      send([mid("RD"), mid("SM")], "#43a047", 4, null);
+    }), 350);
+  });
+}
+
+function endOfDay() {
+  log("Every device has gone quiet: day-closed → Summary");
+  devs.forEach((d, i) => setTimeout(() => send([mid("PG"), [910, 290], [365, 290], mid("CL"), [365, 425], [605, 425], mid("SM")],
+    "#fdd835", 6, () => send([mid("SM"), mid("AP")], "#fdd835", 6, () => {
+      const s = d.sensors;
+      log(`device ${d.device_id} report: ${d.conversations.length} conversations, ♥ ${s.heart_rate.avg} avg, ${s.steps} steps`);
+    })), i * 400));
+}
+
+let typing = null;
+function showTranscript(d, start, text) {
+  document.getElementById("thead").textContent = `Latest transcript · device ${d.device_id} · ${hhmm(start).slice(0, 5)}`;
+  const el = document.getElementById("transcript"), words = text.split(" ").slice(0, 45);
+  clearInterval(typing); let i = 0; el.textContent = "";
+  typing = setInterval(() => { el.textContent = words.slice(0, ++i).join(" ") + (i >= words.length ? " …" : ""); if (i >= words.length) clearInterval(typing); }, 35);
+}
+
+// ---- processor 3 crashes: its partition waits in Kafka, moves to processor 2, then comes back
+document.getElementById("crash").onclick = () => {
+  if (crash) return;
+  crash = {phase: "down", waiting: []};
+  log("processor 3 stops: partition 2 waits in Kafka");
+  setTimeout(() => {
+    crash.phase = "moved";
+    log("rebalance: partition 2 → processor 2, from the offsets saved in Postgres");
+    const waiting = crash.waiting.splice(0);
+    waiting.forEach(([d, colour, radius, onSaved], i) => setTimeout(() =>
+      send([lane(2), mid("PR2"), mid("PG")], colour, radius, onSaved), i * 25));
+  }, 2500);
+  setTimeout(() => { crash = null; log("processor 3 is back: partition 2 → processor 3"); }, 7500);
+};
+
+// ---- drawing
+function box(k) {
+  const [x, y, w, h, title, sub, colour] = B[k];
+  const down = k === "PR3" && crash;
+  const hot = flash[k] && performance.now() - flash[k] < 160;
+  g.save(); g.beginPath(); g.roundRect(x, y, w, h, 10); g.fillStyle = "#fff"; g.fill();
+  g.lineWidth = hot ? 3.5 : 2; g.strokeStyle = down ? "#b0bec5" : colour; g.stroke(); g.clip();
+  g.fillStyle = down ? "#b0bec5" : colour; g.fillRect(x, y, w, 22); g.restore();
+  g.fillStyle = "#fff"; g.font = "700 12px Segoe UI"; g.textAlign = "center"; g.fillText(title, x + w / 2, y + 15);
+  g.fillStyle = "#455a64"; g.font = "11px Segoe UI";
+  g.fillText(down ? (crash.phase === "down" ? "stopped" : "stopped · p2 moved") : sub, x + w / 2, y + 40);
+  if (k[0] === "W") {
+    const d = devs[+k[1] - 1];
+    g.fillStyle = d.talking ? "#e53935" : "#90a4ae";
+    g.fillText(d.talking ? "● talking" : `♥ ${d.hr ?? "–"}`, x + w / 2, y + 56);
+  }
+  if (k === "KF") {
+    [0, 1, 2].forEach(p => { const [lx, ly] = lane(p); g.fillStyle = "#fff3e0"; g.fillRect(lx - 44, ly - 11, 88, 22);
+      g.fillStyle = "#ef6c00"; g.fillText(`partition ${p}` + (p === 2 && crash && crash.phase === "down" ? ` · ${crash.waiting.length} waiting` : ""), lx, ly + 4); });
+  }
+}
+
+function draw(now) {
+  g.clearRect(0, 0, cv.width, cv.height);
+  g.strokeStyle = "#cfd8dc"; g.lineWidth = 2;
+  for (const [a, b] of EDGES) { const [p, q] = [mid(a), mid(b)]; g.beginPath(); g.moveTo(...p); g.lineTo(...q); g.stroke(); }
+  g.beginPath(); g.moveTo(910, 162); g.lineTo(910, 290); g.lineTo(365, 290); g.lineTo(365, 330); g.stroke();
+  g.beginPath(); g.moveTo(365, 394); g.lineTo(365, 425); g.lineTo(605, 425); g.lineTo(605, 440); g.stroke();
+  Object.keys(B).forEach(box);
+  // particles; arrivals run after the filter so a callback can send the next particle
+  const arrived = [];
+  parts = parts.filter(p => {
+    let dist = (now - p.start) * VISUAL_SPEED;
+    if (dist >= p.len) { if (p.onArrive) arrived.push(p.onArrive); return false; }
+    let i = 0; while (dist > p.seg[i]) dist -= p.seg[i++];
+    const [a, b] = [p.points[i], p.points[i + 1]], f = dist / p.seg[i];
+    g.beginPath(); g.arc(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, p.radius, 0, 7);
+    g.fillStyle = p.colour; g.fill(); return true;
+  });
+  arrived.forEach(f => f());
+  // short labels where frames were dropped
+  pops = pops.filter(p => { const age = now - p.start; if (age > 900) return false;
+    g.globalAlpha = 1 - age / 900; g.fillStyle = p.colour; g.font = "700 12px Segoe UI"; g.textAlign = "center";
+    g.fillText(p.text, p.at[0], p.at[1] - 40 - age / 40); g.globalAlpha = 1; return true; });
+}
+
+function panels() {
+  document.getElementById("clock").textContent = hhmm(Math.min(sim, DAY_MS));
+  document.getElementById("devices").innerHTML = "<h4>Wearers (synthetic)</h4>" + devs.map(d => `<div class="dev">
+    <span><b>Device ${d.device_id}</b> · ${ROLES[d.device_id]}</span><span class="${d.talking ? "talk" : ""}">${d.talking ? "talking" : "quiet"}</span>
+    <span>♥ ${d.hr ?? "–"} bpm · ${d.steps} steps</span><span>${d.temp == null ? "no temp (v1)" : d.temp + " °C"}</span></div>`).join("");
+  const n = [["Sensor frames saved", stats.sensor], ["Audio frames saved", stats.audio], ["Corrupt, dropped at Ingest", stats.corrupt],
+             ["Resent, dropped by Processor", stats.dup], ["Gaps (lost frames)", stats.gaps], ["Conversations closed", stats.closed],
+             ["Transcripts", stats.transcripts], ["Chunks in pgvector", stats.chunks]];
+  document.getElementById("nums").innerHTML = n.map(([k, v]) => `<span>${k}</span><b>${v.toLocaleString()}</b>`).join("");
+  document.getElementById("log").innerHTML = logLines.join("<br>");
+}
+
+function loop(now) {
+  const dt = Math.min(now - (last ?? now), 100); last = now;
+  if (playing && sim < DAY_MS + QUIET_MS + 1) { const to = sim + dt * speed; advance(sim, to); sim = to; }
+  draw(now); panels(); requestAnimationFrame(loop);
+}
+
+document.getElementById("play").onclick = e => { playing = !playing; e.target.textContent = playing ? "Pause" : "Play"; };
+document.getElementById("speed").onchange = e => { speed = +e.target.value; };
+document.getElementById("restart").onclick = () => { reset(); };
+reset(); requestAnimationFrame(loop);
+</script></body></html>

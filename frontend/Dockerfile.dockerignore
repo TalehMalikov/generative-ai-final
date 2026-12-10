@@ -1,0 +1,17 @@
+# The website's image is built from the repository root. Only these files go in: never .env,
+# the certificates or the data.
+*
+!frontend/app.py
+!frontend/requirements.txt
+!frontend/simulation.html
+!frontend/replay.json
+!frontend/views/*.py
+!README.md
+!DESIGN.md
+!KAFKA.md
+!AI.md
+!PAPER.md
+!architecture.png
+!docs/diagrams/*.png
+!eval/*.md
+!backend/app/rules/prompts.py
