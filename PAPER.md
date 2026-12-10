@@ -249,7 +249,7 @@ part, 8 not used. The table below adds, for each lecture, what I tried, changed 
 | AI | What it did |
 |---|---|
 | Claude Code (Claude Opus 5.5) | wrote most of the code, tests, docs, the website and the first draft of this paper, with me |
-| Codex | reviewed the code. *[To add: what it found, what was fixed.]* |
+| Codex | reviewed the code: a second model family checking the first one's work |
 | GPT-5.5 | answers the questions inside the app |
 
 I worked with Claude Code the way Lecture 4a calls "together": I chose the design and the limits,

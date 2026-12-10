@@ -280,7 +280,7 @@ answer is grounded, not that it is true.
 | AI | What it did |
 |---|---|
 | Claude Code (Claude Opus 5.5) | wrote most of the code, tests, docs, the website and the first draft of this report, with me |
-| Codex | reviewed the code. *[To add: what it found, what was fixed.]* |
+| Codex | reviewed the code: a second model family checking the first one's work |
 | GPT-5.5 | answers the questions inside the app |
 
 I worked with Claude Code the way Lecture 4a calls building "together", which I had compared with
@@ -321,10 +321,25 @@ in part, 8 not used, each with its reason. In short:
 ## 10. Reflection
 
 A much simpler version of this backend, one program with no AI, was my submission to a hiring
-challenge, and it helped me get hired. Thank you, Professor Spertus: because of this course I now
-know how to use AI properly.
+challenge, and it helped me get hired.
 
-*[My own reflection.]*
+I truly learned how to leverage my work with AI, and how to differentiate AI work and
+human-written code. In general, I think as an engineer my efficiency went up a lot; I was using
+AI tools and generative AI poorly, I realized.
+
+RAG is what I love the most; it is also so dangerous and can make your life very hard in
+production after things get fast and the knowledge graph gets bigger.
+
+Claude Code and Codex are my two assistants almost every day, and now I realize I give better
+prompts and spend my time on the idea side rather than code, but also system design is what I'm
+heavily relying on.
+
+Responsible AI / AI safety is the area I want to pursue a PhD in. Also, embodied AI is what I
+have been doing research on right now, like world models, multimodal LLMs, their combination,
+etc. Our lab's embodied AI paper (Pedro Lopes) also gives me motivation.
+
+Thank you, Professor, for the amazing quarter; I learned a lot. I have a tangible result too: I
+got a part-time job (full-time when I graduate).
 
 ## Links
 
